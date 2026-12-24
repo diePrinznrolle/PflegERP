@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,7 @@ function createWindow(): void {
     title: 'PflegERP',
     webPreferences: {
       contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
     },
   });
   win.loadFile(path.join(__dirname, '../src/index.html'));
@@ -82,4 +83,11 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   if (serverProcess) serverProcess.kill('SIGTERM');
+});
+
+ipcMain.handle('pflegerp:save-file', async (_event, filename: string, content: string) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: filename });
+  if (canceled || !filePath) return { saved: false };
+  await fs.promises.writeFile(filePath, content, 'utf8');
+  return { saved: true, filePath };
 });
