@@ -14,6 +14,7 @@ import { auditRouter } from './routes/audit';
 import { exportRouter } from './routes/export';
 import { tasksRouter } from './routes/tasks';
 import { attachmentsRouter } from './routes/attachments';
+import { notificationsRouter, sendReminders } from './routes/reminders';
 import { residentsRouter } from './routes/residents';
 import { staffRouter } from './routes/staff';
 import { usersRouter } from './routes/users';
@@ -70,6 +71,7 @@ app.use('/api/audit', auditRouter);
 app.use('/api', exportRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/attachments', attachmentsRouter);
+app.use('/api/notifications', notificationsRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
@@ -94,6 +96,7 @@ runMigrations()
   .then(() => {
     app.listen(config.port, () => {
       console.log(`PflegERP Backend lauscht auf Port ${config.port}`);
+      sendReminders().catch((error) => console.error('Erinnerungsversand fehlgeschlagen:', error));
     });
   })
   .catch((error) => {

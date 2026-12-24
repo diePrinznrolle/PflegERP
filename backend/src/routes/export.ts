@@ -75,6 +75,7 @@ exportRouter.get(
 const BACKUP_TABLES = [
   'users',
   'residents',
+  'tasks',
   'staff',
   'shifts',
   'documentation_entries',
@@ -96,6 +97,7 @@ const DATE_COLUMNS: Record<string, string[]> = {
   qm_goals: ['target_date'],
   qm_measures: ['due_date'],
   qm_audits: ['audit_date'],
+  tasks: ['due_date'],
 };
 
 function normalizeRows(table: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
@@ -138,6 +140,7 @@ exportRouter.get(
 const DELETE_ORDER = [
   'sessions',
   'attachments',
+  'tasks',
   'invoice_items',
   'qm_audit_items',
   'qm_measures',
@@ -156,6 +159,7 @@ const INSERT_ORDER = [
   'residents',
   'users',
   'attachments',
+  'tasks',
   'staff',
   'shifts',
   'documentation_entries',

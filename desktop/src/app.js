@@ -356,6 +356,7 @@ const MODULES = [
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
   { id: 'tasks', label: 'Aufgaben', render: renderTasks },
   { id: 'attachments', label: 'Anhänge', render: renderAttachments },
+  { id: 'notifications', label: 'Benachrichtigungen', render: renderNotifications },
   { id: 'invoices', label: 'Abrechnung', render: renderInvoices },
   { id: 'reports', label: 'Berichte', render: renderReports },
   { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
@@ -812,6 +813,40 @@ async function renderTasks() {
       navigate('tasks');
     },
   });
+}
+
+/* ---------- Benachrichtigungen ---------- */
+
+async function renderNotifications() {
+  const d = await api('/api/notifications');
+  const card = (labelText, value) =>
+    `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Benachrichtigungen</h2></div>
+    <div class="cards">
+      ${card('Fällige Aufgaben', d.dueTasks.length)}
+      ${card('Überfällige Rechnungen', d.overdueInvoices.length)}
+    </div>
+    <h3>Fällige Aufgaben</h3>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Fällig am', render: (r) => esc(r.due_date) },
+      ],
+      d.dueTasks,
+      'Keine fälligen Aufgaben.',
+    )}
+    <h3 style="margin-top:1.5rem">Überfällige Rechnungen</h3>
+    ${tableHTML(
+      [
+        { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
+        { label: 'Fällig am', render: (r) => esc(r.due_date) },
+        { label: 'Brutto', render: (r) => euro(r.amount_gross) },
+      ],
+      d.overdueInvoices,
+      'Keine überfälligen Rechnungen.',
+    )}`;
 }
 
 /* ---------- Dokumenten-Anhänge ---------- */
