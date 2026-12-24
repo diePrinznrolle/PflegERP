@@ -1,0 +1,76 @@
+import { Router } from 'express';
+import { requireAuth } from '../auth';
+import { query, queryOne } from '../db';
+import { asyncHandler, HttpError, required } from '../http';
+
+export const attachmentsRouter = Router();
+
+attachmentsRouter.use(requireAuth);
+
+attachmentsRouter.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const params: unknown[] = [];
+    let where = '';
+    if (req.query.resident_id) {
+      params.push(Number(req.query.resident_id));
+      where = 'WHERE a.resident_id = $1';
+    }
+    const files = await query(
+      `SELECT a.id, a.resident_id, a.file_name, a.file_type, a.created_at, octet_length(a.file_data) AS size,
+              r.first_name AS resident_first_name, r.last_name AS resident_last_name, u.name AS uploader_name
+       FROM attachments a
+       LEFT JOIN residents r ON r.id = a.resident_id
+       LEFT JOIN users u ON u.id = a.uploaded_by
+       ${where}
+       ORDER BY a.created_at DESC`,
+      params,
+    );
+    res.json(files);
+  }),
+);
+
+attachmentsRouter.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    required(req.body, ['resident_id', 'file_name', 'content_base64']);
+    const buffer = Buffer.from(String(req.body.content_base64), 'base64');
+    if (buffer.length === 0) throw new HttpError(400, 'Datei ist leer.');
+    const rows = await query(
+      `INSERT INTO attachments (resident_id, file_name, file_type, file_data, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, file_name, file_type, created_at`,
+      [
+        Number(req.body.resident_id),
+        String(req.body.file_name),
+        req.body.file_type ? String(req.body.file_type) : 'application/octet-stream',
+        buffer,
+        res.locals.user.id,
+      ],
+    );
+    res.status(201).json(rows[0]);
+  }),
+);
+
+attachmentsRouter.get(
+  '/:id/download',
+  asyncHandler(async (req, res) => {
+    const file = await queryOne<{ file_name: string; file_type: string; file_data: Buffer }>(
+      'SELECT file_name, file_type, file_data FROM attachments WHERE id = $1',
+      [Number(req.params.id)],
+    );
+    if (!file) throw new HttpError(404, 'Datei nicht gefunden.');
+    res.setHeader('Content-Type', file.file_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${file.file_name}"`);
+    res.send(file.file_data);
+  }),
+);
+
+attachmentsRouter.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const rows = await query('DELETE FROM attachments WHERE id = $1 RETURNING id', [Number(req.params.id)]);
+    if (rows.length === 0) throw new HttpError(404, 'Datei nicht gefunden.');
+    res.json({ ok: true });
+  }),
+);

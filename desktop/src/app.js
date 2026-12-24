@@ -355,6 +355,7 @@ const MODULES = [
   { id: 'shifts', label: 'Dienstplan', render: renderShifts },
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
   { id: 'tasks', label: 'Aufgaben', render: renderTasks },
+  { id: 'attachments', label: 'Anhänge', render: renderAttachments },
   { id: 'invoices', label: 'Abrechnung', render: renderInvoices },
   { id: 'reports', label: 'Berichte', render: renderReports },
   { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
@@ -768,6 +769,130 @@ async function renderTasks() {
         body: { status: row.status === 'ERLEDIGT' ? 'OFFEN' : 'ERLEDIGT' },
       });
       navigate('tasks');
+    },
+  });
+}
+
+/* ---------- Dokumenten-Anhänge ---------- */
+
+let attachmentsFilter = '';
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function saveBinaryFile(filename, base64) {
+  if (window.pflegerp?.saveBinary) {
+    const result = await window.pflegerp.saveBinary(filename, base64);
+    if (result?.saved) toast('Datei gespeichert: ' + result.filePath);
+    return;
+  }
+  const byteChars = atob(base64);
+  const bytes = new Uint8Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) bytes[i] = byteChars.charCodeAt(i);
+  const blob = new Blob([bytes]);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('Datei heruntergeladen: ' + filename);
+}
+
+async function renderAttachments() {
+  const [files, residents] = await Promise.all([
+    api('/api/attachments' + (attachmentsFilter ? '?resident_id=' + attachmentsFilter : '')),
+    api('/api/residents'),
+  ]);
+  const residentOptions = [
+    { value: '', label: '– alle –' },
+    ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+  ];
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Dokumenten-Anhänge</h2><div>
+      <select id="filter-resident" style="width:auto;margin-right:0.5rem">
+        ${residentOptions
+          .map((o) => `<option value="${o.value}" ${String(o.value) === String(attachmentsFilter) ? 'selected' : ''}>${esc(o.label)}</option>`)
+          .join('')}
+      </select>
+      <button class="primary" id="btn-add">+ Datei hochladen</button></div></div>
+    ${tableHTML(
+      [
+        { label: 'Dateiname', render: (r) => esc(r.file_name) },
+        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Typ', render: (r) => esc(r.file_type || '–') },
+        { label: 'Größe', render: (r) => esc(`${Number(r.size || 0)} Bytes`) },
+        { label: 'Hochgeladen', render: (r) => esc(new Date(r.created_at).toLocaleString('de-DE')) },
+        {
+          label: '',
+          className: 'actions',
+          render: (r) =>
+            actionsHTML(r.id, {
+              remove: true,
+              extra: `<button class="secondary small extra" data-id="${r.id}">Download</button>`,
+            }),
+        },
+      ],
+      files,
+      'Keine Anhänge vorhanden.',
+    )}`;
+  document.querySelector('#filter-resident').onchange = (event) => {
+    attachmentsFilter = event.target.value;
+    renderAttachments();
+  };
+  document.querySelector('#btn-add').onclick = () =>
+    formModal(
+      'Datei hochladen',
+      [
+        {
+          name: 'resident_id',
+          label: 'Bewohner/in',
+          type: 'select',
+          required: true,
+          options: residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+        },
+      ],
+      {},
+      async (data, form) => {
+        const fileInput = form.querySelector('#upload-file');
+        const file = fileInput.files?.[0];
+        if (!file) throw new Error('Bitte eine Datei auswählen.');
+        const base64 = arrayBufferToBase64(await file.arrayBuffer());
+        await api('/api/attachments', {
+          method: 'POST',
+          body: {
+            resident_id: data.resident_id,
+            file_name: file.name,
+            file_type: file.type || 'application/octet-stream',
+            content_base64: base64,
+          },
+        });
+        toast('Datei hochgeladen.');
+        navigate('attachments');
+      },
+      { extraHtml: '<label>Datei<input type="file" id="upload-file" required /></label>' },
+    );
+  bindActions(files, {
+    onDelete: (row) => api(`/api/attachments/${row.id}`, { method: 'DELETE' }),
+    onExtra: async (row) => {
+      const res = await fetch(state.serverUrl + `/api/attachments/${row.id}/download`, {
+        headers: { Authorization: 'Bearer ' + state.token },
+      });
+      if (!res.ok) {
+        toast('Download fehlgeschlagen.');
+        return;
+      }
+      const base64 = arrayBufferToBase64(await res.arrayBuffer());
+      await saveBinaryFile(row.file_name, base64);
     },
   });
 }

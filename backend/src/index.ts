@@ -13,13 +13,14 @@ import { reportsRouter } from './routes/reports';
 import { auditRouter } from './routes/audit';
 import { exportRouter } from './routes/export';
 import { tasksRouter } from './routes/tasks';
+import { attachmentsRouter } from './routes/attachments';
 import { residentsRouter } from './routes/residents';
 import { staffRouter } from './routes/staff';
 import { usersRouter } from './routes/users';
 
 const app = express();
 
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -68,6 +69,7 @@ app.use('/api/reports', reportsRouter);
 app.use('/api/audit', auditRouter);
 app.use('/api', exportRouter);
 app.use('/api/tasks', tasksRouter);
+app.use('/api/attachments', attachmentsRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
