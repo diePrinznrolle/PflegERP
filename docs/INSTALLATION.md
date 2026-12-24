@@ -2,20 +2,33 @@
 
 ## Schnellstart ohne PostgreSQL-Installation (lokale Nutzung auf deinem PC)
 
-Wenn du PflegERP lokal auf deinem PC nutzen möchtest und nur **Node.js 22+** installiert hast:
+Wenn du PflegERP lokal auf deinem PC nutzen möchtest und nur **Node.js 22+** installiert hast,
+brauchst du **kein Terminal** – ein Doppelklick genügt:
 
 1. Lade das Repository als ZIP von GitHub herunter und entpacke es.
-2. Starte den Server:
-   - **Windows:** Doppelklick auf `start-windows.bat`
-   - **macOS/Linux:** `./start-mac-linux.sh` im Terminal
-   - oder direkt: `node backend/start.js`
-3. Beim ersten Start werden automatisch die Abhängigkeiten installiert, das Backend
-   kompiliert und eine Datenbank eingerichtet (Internetverbindung ist dafür nötig).
-4. Der Server läuft auf **http://localhost:3100**. Beenden mit **Strg+C**.
-5. In der Desktop-App als Server-Adresse `http://localhost:3100` eintragen.
+2. **Windows:** Doppelklick auf `start-windows.bat`.
+   **macOS/Linux:** `./start-mac-linux.sh` im Terminal.
+3. Das Skript startet jetzt **automatisch beides**:
+   - den **Server** inklusive Datenbank (eigenes Fenster, offen lassen)
+   - die **Desktop-Anwendung** (PflegERP-Fenster)
+   Beim ersten Start werden nötige Abhängigkeiten installiert (Internetverbindung nötig).
+4. In der Desktop-App als Server-Adresse `http://localhost:3100` eintragen und mit
+   `admin@pflegerp.local` / `Admin123!` anmelden (Passwort später über *Benutzer & Rollen* ändern).
+5. Zum Beenden die Desktop-App schließen und im Server-Fenster **Strg+C** drücken.
 
-Standard-Admin: `admin@pflegerp.local` / `Admin123!` (Passwort nach der ersten Anmeldung ändern).
 Die Datenbankdaten liegen im Ordner `backend/data/` und bleiben bei jedem Start erhalten.
+
+### Windows-Installer (Setup) erstellen
+
+Ein fertiges Setup-Programm (`setup.exe`) kann auf einem **Windows-PC** gebaut werden:
+
+```bash
+cd desktop
+npm install
+npm run pack
+```
+
+Das Ergebnis liegt als `PflegERP Setup ...exe` im Ordner `desktop/dist/`.
 
 ## Vollinstallation (Server im Netzwerk / Cloud)
 
