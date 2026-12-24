@@ -402,3 +402,9 @@ td.actions button {
   gap: 0.8rem;
   align-items: center;
 }
+
+.version-corner {
+  font-size: 0.75rem;
+  color: #8fa3b8;
+  margin-top: 0.3rem;
+}

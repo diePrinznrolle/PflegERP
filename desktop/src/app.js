@@ -323,7 +323,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '1.0';
 
 async function checkForUpdates() {
   if (state.user?.role === 'KUNDE') return;
@@ -340,8 +340,7 @@ function showUpdateBanner(info) {
   const banner = document.createElement('div');
   banner.id = 'update-banner';
   banner.className = 'update-banner';
-  banner.innerHTML = `<strong>Update verfügbar: Version ${esc(info.serverVersion)}</strong>
-    <span>Deine Version: ${esc(APP_VERSION)}</span>
+  banner.innerHTML = `<strong>Update verfügbar (Version ${esc(info.serverVersion)}):</strong>
     <button class="primary small" id="update-download">Update herunterladen</button>
     <button class="secondary small" id="update-later">Später</button>`;
   document.body.appendChild(banner);
@@ -422,6 +421,7 @@ function renderNav() {
   document.querySelector('#user-box').innerHTML = `
     <div><strong>${esc(state.user?.name)}</strong></div>
     ${showRole ? `<div>${esc(roleLabel)}</div>` : ''}
+    <div class="version-corner">Version ${esc(APP_VERSION)} (Beta)</div>
     <button class="secondary small" id="logout-btn" style="margin-top:0.5rem">Abmelden</button>`;
   document.querySelector('#logout-btn').onclick = logout;
 }
@@ -1522,6 +1522,7 @@ function renderSettings() {
     <button type="button" class="secondary" id="btn-check-updates" style="margin-top:0.5rem">Updates prüfen</button>
     <hr />
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong> (${esc(ROLE_LABELS[state.user?.role] || '')}).</p>
+    <p class="subtitle">Version ${esc(APP_VERSION)} (Beta)</p>
     <button class="secondary" id="logout-btn-2">Abmelden</button>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
