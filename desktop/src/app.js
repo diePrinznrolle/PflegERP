@@ -328,6 +328,7 @@ const MODULES = [
   { id: 'reports', label: 'Berichte', render: renderReports },
   { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
   { id: 'users', label: 'Benutzer', render: renderUsers, roles: ['GESCHAEFTSFUEHRUNG'] },
+  { id: 'audit', label: 'Protokolle', render: renderAudit, roles: ['GESCHAEFTSFUEHRUNG'] },
   { id: 'settings', label: 'Einstellungen', render: renderSettings },
 ];
 
@@ -451,7 +452,7 @@ async function renderResidents() {
         { label: 'Telefon', render: (r) => esc(r.phone || '–') },
         { label: 'Notfallkontakt', render: (r) => esc(r.emergency_contact_name ? `${r.emergency_contact_name} (${r.emergency_contact_phone || 'o. Tel.'})` : '–') },
         { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
-        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: state.user?.role === 'GESCHAEFTSFUEHRUNG' }) },
       ],
       rows,
     )}`;
@@ -468,6 +469,7 @@ async function renderResidents() {
         toast('Änderungen gespeichert.');
         navigate('residents');
       }),
+    onDelete: (row) => api(`/api/residents/${row.id}`, { method: 'DELETE' }),
   });
 }
 
@@ -1073,6 +1075,24 @@ async function renderUsers() {
         navigate('users');
       }),
   });
+}
+
+/* ---------- Änderungsprotokoll ---------- */
+
+async function renderAudit() {
+  const rows = await api('/api/audit');
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Änderungsprotokoll (DSGVO)</h2></div>
+    ${tableHTML(
+      [
+        { label: 'Zeitpunkt', render: (r) => esc(new Date(r.created_at).toLocaleString('de-DE')) },
+        { label: 'Benutzer', render: (r) => esc(r.user_name) },
+        { label: 'Aktion', render: (r) => esc(r.method) },
+        { label: 'Bereich', render: (r) => esc(r.path) },
+      ],
+      rows,
+      'Noch keine Einträge.',
+    )}`;
 }
 
 /* ---------- Einstellungen ---------- */
