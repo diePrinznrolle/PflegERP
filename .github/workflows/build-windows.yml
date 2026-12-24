@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'desktop/**'
+      - 'backend/**'
+      - 'docs/**'
+      - '*.bat'
+      - '*.sh'
+      - 'README.md'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
@@ -22,8 +27,23 @@ jobs:
       - name: Installer bauen
         working-directory: desktop
         run: npm run pack
+      - name: Komplett-Paket mit Installer erstellen
+        shell: pwsh
+        run: |
+          $staging = "pflegerp-komplett"
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          robocopy . $staging /E /XD .git node_modules dist data /XF *.log
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem "desktop/dist/*.exe" | Select-Object -First 1
+          Copy-Item $exe.FullName "$staging/PflegERP-Setup.exe"
+          Compress-Archive -Path "$staging/*" -DestinationPath "pflegerp-komplett.zip" -Force
       - name: Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
           name: pflegerp-windows-installer
           path: desktop/dist/*.exe
+      - name: Komplett-Paket als Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: pflegerp-komplett
+          path: pflegerp-komplett.zip
