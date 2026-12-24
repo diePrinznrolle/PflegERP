@@ -1,5 +1,24 @@
 # Installationsanleitung PflegERP
 
+## Schnellstart ohne PostgreSQL-Installation (lokale Nutzung auf deinem PC)
+
+Wenn du PflegERP lokal auf deinem PC nutzen möchtest und nur **Node.js 22+** installiert hast:
+
+1. Lade das Repository als ZIP von GitHub herunter und entpacke es.
+2. Starte den Server:
+   - **Windows:** Doppelklick auf `start-windows.bat`
+   - **macOS/Linux:** `./start-mac-linux.sh` im Terminal
+   - oder direkt: `node backend/start.js`
+3. Beim ersten Start werden automatisch die Abhängigkeiten installiert, das Backend
+   kompiliert und eine Datenbank eingerichtet (Internetverbindung ist dafür nötig).
+4. Der Server läuft auf **http://localhost:3100**. Beenden mit **Strg+C**.
+5. In der Desktop-App als Server-Adresse `http://localhost:3100` eintragen.
+
+Standard-Admin: `admin@pflegerp.local` / `Admin123!` (Passwort nach der ersten Anmeldung ändern).
+Die Datenbankdaten liegen im Ordner `backend/data/` und bleiben bei jedem Start erhalten.
+
+## Vollinstallation (Server im Netzwerk / Cloud)
+
 PflegERP besteht aus zwei Teilen:
 
 1. **Backend-Server** – REST-API mit PostgreSQL-Datenbank. Dieser Teil läuft zentral (Cloud-Server oder/Server im Netzwerk).

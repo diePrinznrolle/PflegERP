@@ -26,6 +26,13 @@ Backend-Server und PostgreSQL-Datenbank.
 
 ## Schnellstart (Entwicklung)
 
+### Lokal mit einem Kommando (ohne PostgreSQL-Installation)
+
+`backend/start.js` startet Datenbank und Server automatisch mit einem einzigen Kommando:
+`node backend/start.js` – Details in [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+### Manuell
+
 ```bash
 # Backend
 cd backend

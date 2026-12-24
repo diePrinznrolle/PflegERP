@@ -5,7 +5,7 @@ import { hashPassword } from './security';
 const DEFAULT_EMAIL = 'admin@pflegerp.local';
 const DEFAULT_PASSWORD = 'Admin123!';
 
-async function seed(): Promise<void> {
+export async function seed(): Promise<void> {
   await runMigrations();
   const existing = await queryOne('SELECT id FROM users LIMIT 1');
   if (existing) {
@@ -27,9 +27,11 @@ async function seed(): Promise<void> {
   }
 }
 
-seed()
-  .catch((error) => {
-    console.error('Seed fehlgeschlagen:', error);
-    process.exitCode = 1;
-  })
-  .finally(() => pool.end());
+if (require.main === module) {
+  seed()
+    .catch((error) => {
+      console.error('Seed fehlgeschlagen:', error);
+      process.exitCode = 1;
+    })
+    .finally(() => pool.end());
+}
