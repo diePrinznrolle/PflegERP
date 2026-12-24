@@ -352,3 +352,36 @@ td.actions button {
   color: #fff;
   border-color: #16324f;
 }
+
+/* Kalender */
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 1.5rem;
+}
+
+.cal-head {
+  font-weight: 600;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+
+.cal-day {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  min-height: 70px;
+  padding: 4px;
+  font-size: 0.8rem;
+}
+
+.cal-num {
+  font-weight: 600;
+}
+
+.cal-shift {
+  font-size: 0.75rem;
+  color: #16324f;
+}
