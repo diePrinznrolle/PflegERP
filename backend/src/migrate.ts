@@ -1,0 +1,152 @@
+import { pool } from './db';
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE')),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS residents (
+  id SERIAL PRIMARY KEY,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  birth_date DATE,
+  address TEXT,
+  phone TEXT,
+  diagnosis TEXT,
+  emergency_contact_name TEXT,
+  emergency_contact_phone TEXT,
+  admission_date DATE,
+  notes TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS staff (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  position TEXT,
+  phone TEXT,
+  email TEXT,
+  hire_date DATE,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS shifts (
+  id SERIAL PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  shift_date DATE NOT NULL,
+  start_time TIME NOT NULL,
+  end_time TIME NOT NULL,
+  shift_type TEXT NOT NULL DEFAULT 'FRUEH',
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS documentation_entries (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  entry_date DATE NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('PFLEGEVERLAUF', 'MEDIKATION', 'HYGIENE', 'BEOBACHTUNG', 'SONSTIGES')),
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
+  invoice_number TEXT NOT NULL UNIQUE,
+  issue_date DATE NOT NULL,
+  due_date DATE NOT NULL,
+  tax_rate NUMERIC(5, 2) NOT NULL DEFAULT 19,
+  status TEXT NOT NULL DEFAULT 'OFFEN' CHECK (status IN ('ENTWURF', 'OFFEN', 'BEZAHLT', 'STORNIERT')),
+  notes TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS invoice_items (
+  id SERIAL PRIMARY KEY,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  description TEXT NOT NULL,
+  quantity NUMERIC(10, 2) NOT NULL DEFAULT 1,
+  unit_price NUMERIC(12, 2) NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS qm_goals (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT,
+  responsible_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  target_date DATE,
+  status TEXT NOT NULL DEFAULT 'OFFEN' CHECK (status IN ('OFFEN', 'IN_ARBEIT', 'ERREICHT')),
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS qm_measures (
+  id SERIAL PRIMARY KEY,
+  goal_id INTEGER REFERENCES qm_goals(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  due_date DATE,
+  status TEXT NOT NULL DEFAULT 'OFFEN' CHECK (status IN ('OFFEN', 'IN_ARBEIT', 'ERLEDIGT')),
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS qm_audits (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  audit_date DATE NOT NULL,
+  auditor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  result TEXT NOT NULL DEFAULT 'NICHT_BEWERTET' CHECK (result IN ('NICHT_BEWERTET', 'BESTANDEN', 'NICHT_BESTANDEN')),
+  notes TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS qm_audit_items (
+  id SERIAL PRIMARY KEY,
+  audit_id INTEGER NOT NULL REFERENCES qm_audits(id) ON DELETE CASCADE,
+  item_text TEXT NOT NULL,
+  checked BOOLEAN NOT NULL DEFAULT FALSE,
+  comment TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_shifts_staff ON shifts(staff_id);
+CREATE INDEX IF NOT EXISTS idx_shifts_date ON shifts(shift_date);
+CREATE INDEX IF NOT EXISTS idx_documentation_resident ON documentation_entries(resident_id);
+CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
+CREATE INDEX IF NOT EXISTS idx_qm_measures_goal ON qm_measures(goal_id);
+CREATE INDEX IF NOT EXISTS idx_qm_audit_items_audit ON qm_audit_items(audit_id);
+`;
+
+export async function runMigrations(): Promise<void> {
+  await pool.query(SCHEMA_SQL);
+}
+
+if (require.main === module) {
+  runMigrations()
+    .then(() => {
+      console.log('PflegERP-Datenbankschema ist aktuell.');
+      return pool.end();
+    })
+    .catch((error) => {
+      console.error('Migration fehlgeschlagen:', error);
+      process.exit(1);
+    });
+}

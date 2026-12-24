@@ -1,0 +1,1014 @@
+/* PflegERP Desktop – Oberflächenlogik (Vanilla JS, spricht mit der REST-API des Backends) */
+
+const state = {
+  serverUrl: localStorage.getItem('pflegerp.serverUrl') || 'http://localhost:3100',
+  token: localStorage.getItem('pflegerp.token') || '',
+  user: JSON.parse(localStorage.getItem('pflegerp.user') || 'null'),
+};
+
+const ROLE_LABELS = {
+  GESCHAEFTSFUEHRUNG: 'Geschäftsführung',
+  VERWALTUNG: 'Verwaltung',
+  PFLEGE: 'Pflegekraft',
+};
+
+const STATUS_LABELS = {
+  OFFEN: 'Offen',
+  IN_ARBEIT: 'In Arbeit',
+  ERREICHT: 'Erreicht',
+  ERLEDIGT: 'Erledigt',
+  ENTWURF: 'Entwurf',
+  BEZAHLT: 'Bezahlt',
+  STORNIERT: 'Storniert',
+  BESTANDEN: 'Bestanden',
+  NICHT_BESTANDEN: 'Nicht bestanden',
+  NICHT_BEWERTET: 'Nicht bewertet',
+};
+
+const CATEGORY_LABELS = {
+  PFLEGEVERLAUF: 'Pflegeverlauf',
+  MEDIKATION: 'Medikation',
+  HYGIENE: 'Hygiene',
+  BEOBACHTUNG: 'Beobachtung',
+  SONSTIGES: 'Sonstiges',
+};
+
+const SHIFT_LABELS = { FRUEH: 'Früh', SPAET: 'Spät', NACHT: 'Nacht' };
+
+function esc(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+}
+
+function formatDate(value) {
+  if (!value) return '–';
+  const [y, m, d] = String(value).slice(0, 10).split('-');
+  return d ? `${d}.${m}.${y}` : '–';
+}
+
+function dateInput(value) {
+  return value ? String(value).slice(0, 10) : '';
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function euro(value) {
+  return Number(value ?? 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+}
+
+function label(map, value) {
+  return map[value] ?? value ?? '–';
+}
+
+function toast(message) {
+  const el = document.querySelector('#toast');
+  el.textContent = message;
+  el.classList.add('visible');
+  setTimeout(() => el.classList.remove('visible'), 3000);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(state.serverUrl + path, {
+    method: options.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (res.status === 401 && path !== '/api/auth/login') {
+    logout();
+    throw new Error('Sitzung abgelaufen. Bitte erneut anmelden.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || `Fehler ${res.status}`);
+  return data;
+}
+
+/* ---------- Tabellen ---------- */
+
+function tableHTML(columns, rows, emptyText = 'Keine Einträge vorhanden.') {
+  if (!rows.length) return `<p>${esc(emptyText)}</p>`;
+  const head = columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
+  const body = rows
+    .map((row) => `<tr>${columns.map((c) => `<td${c.className ? ` class="${c.className}"` : ''}>${c.render(row)}</td>`).join('')}</tr>`)
+    .join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function actionsHTML(id, { edit = true, remove = false, extra = '' } = {}) {
+  return `
+    ${edit ? `<button class="secondary small edit" data-id="${id}">Bearbeiten</button>` : ''}
+    ${extra}
+    ${remove ? `<button class="danger small delete" data-id="${id}">Löschen</button>` : ''}`;
+}
+
+function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
+  const content = document.querySelector('#content');
+  const byId = (btn) => rows.find((row) => row.id === Number(btn.dataset.id));
+  content.querySelectorAll('button.edit').forEach((btn) => {
+    btn.onclick = () => onEdit(byId(btn));
+  });
+  content.querySelectorAll('button.delete').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('Eintrag wirklich löschen?')) return;
+      try {
+        await onDelete(byId(btn));
+        toast('Eintrag gelöscht.');
+        navigate(currentView);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
+  if (onExtra) {
+    content.querySelectorAll('button.extra').forEach((btn) => {
+      btn.onclick = () => onExtra(byId(btn));
+    });
+  }
+}
+
+/* ---------- Formulare (Modal) ---------- */
+
+function fieldHTML(field, value) {
+  const required = field.required ? 'required' : '';
+  if (field.type === 'checkbox') {
+    return `<label class="checkbox-label"><input type="checkbox" name="${field.name}" ${value ? 'checked' : ''} /> ${esc(field.label)}</label>`;
+  }
+  if (field.type === 'select') {
+    const options = (field.options || [])
+      .map((o) => `<option value="${esc(o.value)}" ${String(o.value) === String(value ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`)
+      .join('');
+    return `<label>${esc(field.label)}<select name="${field.name}" ${required}>${options}</select></label>`;
+  }
+  if (field.type === 'textarea') {
+    return `<label>${esc(field.label)}<textarea name="${field.name}" ${required}>${esc(value ?? '')}</textarea></label>`;
+  }
+  let val = value ?? '';
+  if (field.type === 'date') val = dateInput(value);
+  const step = field.type === 'number' ? 'step="any"' : '';
+  return `<label>${esc(field.label)}<input type="${field.type || 'text'}" name="${field.name}" value="${esc(val)}" ${required} ${step} /></label>`;
+}
+
+async function formModal(title, fieldsOrLoader, initial, onSubmit, options = {}) {
+  const fields = typeof fieldsOrLoader === 'function' ? await fieldsOrLoader() : fieldsOrLoader;
+  const modal = document.querySelector('#modal');
+  const inputs = fields.map((f) => fieldHTML(f, initial?.[f.name])).join('');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>${esc(title)}</h2>
+      <form id="modal-form">
+        ${inputs}
+        ${options.extraHtml || ''}
+        <p class="error" id="modal-error"></p>
+        <div class="form-actions">
+          <button type="submit" class="primary">Speichern</button>
+          <button type="button" class="secondary" id="modal-cancel">Abbrechen</button>
+        </div>
+      </form>
+    </div>`;
+  modal.classList.add('visible');
+  const form = modal.querySelector('#modal-form');
+  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  if (options.onMount) options.onMount(form);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const data = {};
+    for (const field of fields) {
+      const input = form.querySelector(`[name="${field.name}"]`);
+      if (!input) continue;
+      if (field.type === 'checkbox') {
+        data[field.name] = input.checked;
+      } else if (field.type === 'number') {
+        data[field.name] = input.value === '' ? null : Number(input.value);
+      } else {
+        data[field.name] = input.value === '' ? null : input.value;
+      }
+    }
+    try {
+      await onSubmit(data, form);
+      modal.classList.remove('visible');
+    } catch (error) {
+      modal.querySelector('#modal-error').textContent = error.message;
+    }
+  };
+}
+
+/* ---------- Positions- und Checklisten-Editoren ---------- */
+
+function invoiceItemsHtml(items) {
+  const rows = (items && items.length ? items : [{ description: '', quantity: 1, unit_price: 0 }])
+    .map(
+      (item) => `<div class="item-row">
+        <input class="item-desc" type="text" placeholder="Beschreibung" value="${esc(item.description)}" />
+        <input class="item-qty" type="number" step="any" style="width:90px" value="${esc(item.quantity ?? 1)}" title="Menge" />
+        <input class="item-price" type="number" step="any" style="width:110px" value="${esc(item.unit_price ?? 0)}" title="Einzelpreis" />
+        <button type="button" class="danger small remove-item">×</button>
+      </div>`,
+    )
+    .join('');
+  return `<div class="items-editor" data-type="invoice">
+    <strong>Positionen</strong>
+    <div class="item-rows">${rows}</div>
+    <button type="button" class="secondary small" id="add-item">+ Position</button>
+  </div>`;
+}
+
+function collectInvoiceItems(form) {
+  return [...form.querySelectorAll('.items-editor[data-type="invoice"] .item-row')]
+    .map((row) => ({
+      description: row.querySelector('.item-desc').value,
+      quantity: Number(row.querySelector('.item-qty').value || 1),
+      unit_price: Number(row.querySelector('.item-price').value || 0),
+    }))
+    .filter((item) => item.description.trim() !== '');
+}
+
+function auditItemsHtml(items) {
+  const rows = (items || [])
+    .map(
+      (item) => `<div class="item-row">
+        <input class="item-text" type="text" placeholder="Prüfpunkt" value="${esc(item.item_text)}" style="flex-grow:1" />
+        <label class="checkbox-label"><input class="item-checked" type="checkbox" ${item.checked ? 'checked' : ''} /> erfüllt</label>
+        <input class="item-comment" type="text" placeholder="Kommentar" value="${esc(item.comment ?? '')}" />
+        <button type="button" class="danger small remove-item">×</button>
+      </div>`,
+    )
+    .join('');
+  return `<div class="items-editor" data-type="audit">
+    <strong>Checklistenpunkte</strong>
+    <div class="item-rows">${rows}</div>
+    <button type="button" class="secondary small" id="add-item">+ Prüfpunkt</button>
+  </div>`;
+}
+
+function collectAuditItems(form) {
+  return [...form.querySelectorAll('.items-editor[data-type="audit"] .item-row')]
+    .map((row) => ({
+      item_text: row.querySelector('.item-text').value,
+      checked: row.querySelector('.item-checked').checked,
+      comment: row.querySelector('.item-comment').value,
+    }))
+    .filter((item) => item.item_text.trim() !== '');
+}
+
+function mountItemsEditor(form, type, emptyRowHtml) {
+  const editor = form.querySelector(`.items-editor[data-type="${type}"]`);
+  if (!editor) return;
+  editor.querySelector('#add-item').onclick = () => {
+    editor.querySelector('.item-rows').insertAdjacentHTML('beforeend', emptyRowHtml);
+    bindRemoveButtons(editor);
+  };
+  bindRemoveButtons(editor);
+}
+
+function bindRemoveButtons(editor) {
+  editor.querySelectorAll('.remove-item').forEach((btn) => {
+    btn.onclick = () => btn.closest('.item-row').remove();
+  });
+}
+
+const emptyInvoiceRow = `<div class="item-row">
+  <input class="item-desc" type="text" placeholder="Beschreibung" />
+  <input class="item-qty" type="number" step="any" style="width:90px" value="1" title="Menge" />
+  <input class="item-price" type="number" step="any" style="width:110px" value="0" title="Einzelpreis" />
+  <button type="button" class="danger small remove-item">×</button>
+</div>`;
+
+const emptyAuditRow = `<div class="item-row">
+  <input class="item-text" type="text" placeholder="Prüfpunkt" style="flex-grow:1" />
+  <label class="checkbox-label"><input class="item-checked" type="checkbox" /> erfüllt</label>
+  <input class="item-comment" type="text" placeholder="Kommentar" />
+  <button type="button" class="danger small remove-item">×</button>
+</div>`;
+
+/* ---------- Login / Shell ---------- */
+
+function showLogin() {
+  document.querySelector('#app-view').classList.add('hidden');
+  const loginView = document.querySelector('#login-view');
+  loginView.classList.remove('hidden');
+  loginView.querySelector('[name="serverUrl"]').value = state.serverUrl;
+}
+
+function showApp() {
+  document.querySelector('#login-view').classList.add('hidden');
+  document.querySelector('#app-view').classList.remove('hidden');
+  renderNav();
+  navigate('dashboard');
+}
+
+function logout() {
+  if (state.token) {
+    api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  }
+  state.token = '';
+  state.user = null;
+  localStorage.removeItem('pflegerp.token');
+  localStorage.removeItem('pflegerp.user');
+  showLogin();
+}
+
+const MODULES = [
+  { id: 'dashboard', label: 'Dashboard', render: renderDashboard },
+  { id: 'residents', label: 'Bewohnerakte', render: renderResidents },
+  { id: 'staff', label: 'Personal', render: renderStaff },
+  { id: 'shifts', label: 'Dienstplan', render: renderShifts },
+  { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
+  { id: 'invoices', label: 'Abrechnung', render: renderInvoices },
+  { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
+  { id: 'users', label: 'Benutzer', render: renderUsers, roles: ['GESCHAEFTSFUEHRUNG'] },
+  { id: 'settings', label: 'Einstellungen', render: renderSettings },
+];
+
+let currentView = 'dashboard';
+
+function renderNav() {
+  const nav = document.querySelector('#nav');
+  nav.innerHTML = '';
+  for (const mod of MODULES) {
+    if (mod.roles && !mod.roles.includes(state.user?.role)) continue;
+    const btn = document.createElement('button');
+    btn.textContent = mod.label;
+    btn.dataset.view = mod.id;
+    btn.onclick = () => navigate(mod.id);
+    nav.appendChild(btn);
+  }
+  document.querySelector('#user-box').innerHTML = `
+    <div><strong>${esc(state.user?.name)}</strong></div>
+    <div>${esc(ROLE_LABELS[state.user?.role] || state.user?.role)}</div>
+    <button class="secondary small" id="logout-btn" style="margin-top:0.5rem">Abmelden</button>`;
+  document.querySelector('#logout-btn').onclick = logout;
+}
+
+async function navigate(view) {
+  currentView = view;
+  document.querySelectorAll('#nav button').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === view);
+  });
+  const mod = MODULES.find((m) => m.id === view);
+  try {
+    await mod.render();
+  } catch (error) {
+    document.querySelector('#content').innerHTML = `<p class="error">${esc(error.message)}</p>`;
+  }
+}
+
+document.querySelector('#login-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const serverUrl = form.serverUrl.value.trim().replace(/\/+$/, '');
+  const errorEl = document.querySelector('#login-error');
+  errorEl.textContent = '';
+  try {
+    const res = await fetch(serverUrl + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: form.email.value, password: form.password.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Anmeldung fehlgeschlagen');
+    state.serverUrl = serverUrl;
+    state.token = data.token;
+    state.user = data.user;
+    localStorage.setItem('pflegerp.serverUrl', serverUrl);
+    localStorage.setItem('pflegerp.token', data.token);
+    localStorage.setItem('pflegerp.user', JSON.stringify(data.user));
+    form.password.value = '';
+    showApp();
+  } catch (error) {
+    errorEl.textContent = error.message;
+  }
+};
+
+/* ---------- Dashboard ---------- */
+
+async function renderDashboard() {
+  const d = await api('/api/dashboard');
+  const card = (labelText, value) =>
+    `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Dashboard</h2></div>
+    <div class="cards">
+      ${card('Bewohner aktiv', d.residents.count)}
+      ${card('Mitarbeiter aktiv', d.staff.count)}
+      ${card('Schichten heute', d.shiftsToday.count)}
+      ${card('Offene Rechnungen', d.openInvoices.count)}
+      ${card('Offener Rechnungsbetrag', euro(d.openInvoices.amount_open))}
+      ${card('Offene QM-Ziele', d.openGoals.count)}
+    </div>
+    <h3>Letzte Dokumentation</h3>
+    ${tableHTML(
+      [
+        { label: 'Datum', render: (r) => formatDate(r.entry_date) },
+        { label: 'Bewohner/in', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
+        { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Autor', render: (r) => esc(r.author_name || '–') },
+      ],
+      d.recentDocumentation,
+      'Noch keine Dokumentationseinträge.',
+    )}`;
+}
+
+/* ---------- Bewohnerakte ---------- */
+
+const residentFields = [
+  { name: 'first_name', label: 'Vorname', required: true },
+  { name: 'last_name', label: 'Nachname', required: true },
+  { name: 'birth_date', label: 'Geburtsdatum', type: 'date' },
+  { name: 'phone', label: 'Telefon' },
+  { name: 'address', label: 'Adresse' },
+  { name: 'diagnosis', label: 'Diagnose' },
+  { name: 'emergency_contact_name', label: 'Notfallkontakt (Name)' },
+  { name: 'emergency_contact_phone', label: 'Notfallkontakt (Telefon)' },
+  { name: 'admission_date', label: 'Aufnahmedatum', type: 'date' },
+  { name: 'active', label: 'Aktiv', type: 'checkbox' },
+  { name: 'notes', label: 'Notizen', type: 'textarea' },
+];
+
+async function renderResidents() {
+  const rows = await api('/api/residents');
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><button class="primary" id="btn-add">+ Neuer Bewohner</button></div>
+    ${tableHTML(
+      [
+        { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
+        { label: 'Geburtsdatum', render: (r) => formatDate(r.birth_date) },
+        { label: 'Diagnose', render: (r) => esc(r.diagnosis || '–') },
+        { label: 'Telefon', render: (r) => esc(r.phone || '–') },
+        { label: 'Notfallkontakt', render: (r) => esc(r.emergency_contact_name ? `${r.emergency_contact_name} (${r.emergency_contact_phone || 'o. Tel.'})` : '–') },
+        { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+      ],
+      rows,
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
+      await api('/api/residents', { method: 'POST', body: data });
+      toast('Bewohner/in angelegt.');
+      navigate('residents');
+    });
+  bindActions(rows, {
+    onEdit: (row) =>
+      formModal('Bewohner/in bearbeiten', residentFields, row, async (data) => {
+        await api(`/api/residents/${row.id}`, { method: 'PUT', body: data });
+        toast('Änderungen gespeichert.');
+        navigate('residents');
+      }),
+  });
+}
+
+/* ---------- Personal ---------- */
+
+const staffFields = [
+  { name: 'first_name', label: 'Vorname', required: true },
+  { name: 'last_name', label: 'Nachname', required: true },
+  { name: 'position', label: 'Position / Funktion' },
+  { name: 'phone', label: 'Telefon' },
+  { name: 'email', label: 'E-Mail' },
+  { name: 'hire_date', label: 'Eintrittsdatum', type: 'date' },
+  { name: 'active', label: 'Aktiv', type: 'checkbox' },
+];
+
+async function renderStaff() {
+  const rows = await api('/api/staff');
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Personal</h2><button class="primary" id="btn-add">+ Neuer Mitarbeiter</button></div>
+    ${tableHTML(
+      [
+        { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
+        { label: 'Position', render: (r) => esc(r.position || '–') },
+        { label: 'Telefon', render: (r) => esc(r.phone || '–') },
+        { label: 'E-Mail', render: (r) => esc(r.email || '–') },
+        { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+      ],
+      rows,
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neuer Mitarbeiter', staffFields, { active: true }, async (data) => {
+      await api('/api/staff', { method: 'POST', body: data });
+      toast('Mitarbeiter/in angelegt.');
+      navigate('staff');
+    });
+  bindActions(rows, {
+    onEdit: (row) =>
+      formModal('Mitarbeiter/in bearbeiten', staffFields, row, async (data) => {
+        await api(`/api/staff/${row.id}`, { method: 'PUT', body: data });
+        toast('Änderungen gespeichert.');
+        navigate('staff');
+      }),
+  });
+}
+
+/* ---------- Dienstplan ---------- */
+
+async function shiftFields() {
+  const staff = await api('/api/staff');
+  return [
+    {
+      name: 'staff_id',
+      label: 'Mitarbeiter/in',
+      type: 'select',
+      required: true,
+      options: staff.map((s) => ({ value: s.id, label: `${s.last_name}, ${s.first_name}` })),
+    },
+    { name: 'shift_date', label: 'Datum', type: 'date', required: true },
+    { name: 'start_time', label: 'Beginn (HH:MM)', required: true },
+    { name: 'end_time', label: 'Ende (HH:MM)', required: true },
+    {
+      name: 'shift_type',
+      label: 'Schichtart',
+      type: 'select',
+      options: Object.entries(SHIFT_LABELS).map(([value, text]) => ({ value, label: text })),
+    },
+    { name: 'note', label: 'Notiz' },
+  ];
+}
+
+async function renderShifts() {
+  const rows = await api('/api/shifts');
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Dienstplan</h2><button class="primary" id="btn-add">+ Neue Schicht</button></div>
+    ${tableHTML(
+      [
+        { label: 'Datum', render: (r) => formatDate(r.shift_date) },
+        { label: 'Mitarbeiter/in', render: (r) => esc(`${r.staff_last_name}, ${r.staff_first_name}`) },
+        { label: 'Von', render: (r) => esc(String(r.start_time).slice(0, 5)) },
+        { label: 'Bis', render: (r) => esc(String(r.end_time).slice(0, 5)) },
+        { label: 'Schicht', render: (r) => esc(label(SHIFT_LABELS, r.shift_type)) },
+        { label: 'Notiz', render: (r) => esc(r.note || '–') },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: true }) },
+      ],
+      rows,
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neue Schicht', shiftFields, { shift_date: today(), shift_type: 'FRUEH' }, async (data) => {
+      await api('/api/shifts', { method: 'POST', body: data });
+      toast('Schicht angelegt.');
+      navigate('shifts');
+    });
+  bindActions(rows, {
+    onEdit: (row) =>
+      formModal('Schicht bearbeiten', shiftFields, row, async (data) => {
+        await api(`/api/shifts/${row.id}`, { method: 'PUT', body: data });
+        toast('Änderungen gespeichert.');
+        navigate('shifts');
+      }),
+    onDelete: (row) => api(`/api/shifts/${row.id}`, { method: 'DELETE' }),
+  });
+}
+
+/* ---------- Dokumentation ---------- */
+
+async function documentationFields() {
+  const residents = await api('/api/residents');
+  return [
+    {
+      name: 'resident_id',
+      label: 'Bewohner/in',
+      type: 'select',
+      required: true,
+      options: residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+    },
+    { name: 'entry_date', label: 'Datum', type: 'date', required: true },
+    {
+      name: 'category',
+      label: 'Kategorie',
+      type: 'select',
+      required: true,
+      options: Object.entries(CATEGORY_LABELS).map(([value, text]) => ({ value, label: text })),
+    },
+    { name: 'title', label: 'Titel', required: true },
+    { name: 'content', label: 'Eintrag', type: 'textarea', required: true },
+  ];
+}
+
+async function renderDocumentation() {
+  const rows = await api('/api/documentation');
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Pflegedokumentation</h2><button class="primary" id="btn-add">+ Neuer Eintrag</button></div>
+    ${tableHTML(
+      [
+        { label: 'Datum', render: (r) => formatDate(r.entry_date) },
+        { label: 'Bewohner/in', render: (r) => esc(`${r.resident_last_name}, ${r.resident_first_name}`) },
+        { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Autor', render: (r) => esc(r.author_name || '–') },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: true }) },
+      ],
+      rows,
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neuer Dokumentationseintrag', documentationFields, { entry_date: today(), category: 'PFLEGEVERLAUF' }, async (data) => {
+      await api('/api/documentation', { method: 'POST', body: data });
+      toast('Eintrag gespeichert.');
+      navigate('documentation');
+    });
+  bindActions(rows, {
+    onEdit: (row) =>
+      formModal('Eintrag bearbeiten', documentationFields, row, async (data) => {
+        await api(`/api/documentation/${row.id}`, { method: 'PUT', body: data });
+        toast('Änderungen gespeichert.');
+        navigate('documentation');
+      }),
+    onDelete: (row) => api(`/api/documentation/${row.id}`, { method: 'DELETE' }),
+  });
+}
+
+/* ---------- Abrechnung ---------- */
+
+const INVOICE_STATUSES = ['ENTWURF', 'OFFEN', 'BEZAHLT', 'STORNIERT'];
+
+async function invoiceFields() {
+  const residents = await api('/api/residents');
+  return [
+    {
+      name: 'resident_id',
+      label: 'Bewohner/in (optional)',
+      type: 'select',
+      options: [{ value: '', label: '– keine Zuordnung –' }, ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` }))],
+    },
+    { name: 'invoice_number', label: 'Rechnungsnummer', required: true },
+    { name: 'issue_date', label: 'Ausstellungsdatum', type: 'date', required: true },
+    { name: 'due_date', label: 'Fälligkeitsdatum', type: 'date', required: true },
+    { name: 'tax_rate', label: 'Steuersatz (%)', type: 'number' },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: INVOICE_STATUSES.map((value) => ({ value, label: label(STATUS_LABELS, value) })),
+    },
+    { name: 'notes', label: 'Notizen', type: 'textarea' },
+  ];
+}
+
+function invoiceBadge(status) {
+  const cls = status === 'BEZAHLT' ? 'done' : status === 'STORNIERT' ? 'cancel' : 'open';
+  return `<span class="badge ${cls}">${esc(label(STATUS_LABELS, status))}</span>`;
+}
+
+async function renderInvoices() {
+  const rows = await api('/api/invoices');
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Abrechnung &amp; Finanzen</h2><button class="primary" id="btn-add">+ Neue Rechnung</button></div>
+    ${tableHTML(
+      [
+        { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
+        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Ausgestellt', render: (r) => formatDate(r.issue_date) },
+        { label: 'Fällig', render: (r) => formatDate(r.due_date) },
+        { label: 'Status', render: (r) => invoiceBadge(r.status) },
+        { label: 'Netto', render: (r) => euro(r.amount_net) },
+        { label: 'Brutto', render: (r) => euro(r.amount_gross) },
+        {
+          label: '',
+          className: 'actions',
+          render: (r) =>
+            actionsHTML(r.id, {
+              extra: r.status === 'OFFEN' ? `<button class="secondary small extra" data-id="${r.id}">Bezahlt</button>` : '',
+            }),
+        },
+      ],
+      rows,
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal(
+      'Neue Rechnung',
+      invoiceFields,
+      { issue_date: today(), due_date: today(), tax_rate: 19, status: 'OFFEN' },
+      async (data, form) => {
+        if (data.tax_rate === null) data.tax_rate = 19;
+        await api('/api/invoices', { method: 'POST', body: { ...data, items: collectInvoiceItems(form) } });
+        toast('Rechnung angelegt.');
+        navigate('invoices');
+      },
+      {
+        extraHtml: invoiceItemsHtml([]),
+        onMount: (form) => mountItemsEditor(form, 'invoice', emptyInvoiceRow),
+      },
+    );
+  bindActions(rows, {
+    onEdit: async (row) => {
+      const detail = await api(`/api/invoices/${row.id}`);
+      formModal(
+        `Rechnung ${row.invoice_number}`,
+        invoiceFields,
+        detail,
+        async (data, form) => {
+          if (data.tax_rate === null) data.tax_rate = 19;
+          await api(`/api/invoices/${row.id}`, { method: 'PUT', body: { ...data, items: collectInvoiceItems(form) } });
+          toast('Änderungen gespeichert.');
+          navigate('invoices');
+        },
+        {
+          extraHtml: invoiceItemsHtml(detail.items),
+          onMount: (form) => mountItemsEditor(form, 'invoice', emptyInvoiceRow),
+        },
+      );
+    },
+    onExtra: async (row) => {
+      await api(`/api/invoices/${row.id}`, { method: 'PUT', body: { status: 'BEZAHLT' } });
+      toast('Rechnung als bezahlt markiert.');
+      navigate('invoices');
+    },
+  });
+}
+
+/* ---------- Qualitätsmanagement ---------- */
+
+async function renderQM(tab = 'goals') {
+  const content = document.querySelector('#content');
+  content.innerHTML = `
+    <div class="page-header"><h2>Qualitätsmanagement</h2></div>
+    <div class="tabs">
+      <button data-tab="goals" class="${tab === 'goals' ? 'active' : ''}">Qualitätsziele</button>
+      <button data-tab="measures" class="${tab === 'measures' ? 'active' : ''}">Maßnahmen</button>
+      <button data-tab="audits" class="${tab === 'audits' ? 'active' : ''}">Checklisten &amp; Audits</button>
+      <button data-tab="reports" class="${tab === 'reports' ? 'active' : ''}">Berichte</button>
+    </div>
+    <div id="qm-tab"></div>`;
+  content.querySelectorAll('.tabs button').forEach((btn) => {
+    btn.onclick = () => renderQM(btn.dataset.tab);
+  });
+  const tabContent = content.querySelector('#qm-tab');
+  if (tab === 'goals') await renderQmGoals(tabContent);
+  if (tab === 'measures') await renderQmMeasures(tabContent);
+  if (tab === 'audits') await renderQmAudits(tabContent);
+  if (tab === 'reports') await renderQmReports(tabContent);
+}
+
+async function renderQmGoals(container) {
+  const rows = await api('/api/qm/goals');
+  const fields = async () => {
+    const users = await api('/api/users').catch(() => []);
+    return [
+      { name: 'title', label: 'Titel', required: true },
+      { name: 'description', label: 'Beschreibung', type: 'textarea' },
+      {
+        name: 'responsible_user_id',
+        label: 'Verantwortlich',
+        type: 'select',
+        options: [{ value: '', label: '– niemandem zugewiesen –' }, ...users.map((u) => ({ value: u.id, label: u.name }))],
+      },
+      { name: 'target_date', label: 'Zieltermin', type: 'date' },
+      {
+        name: 'status',
+        label: 'Status',
+        type: 'select',
+        options: ['OFFEN', 'IN_ARBEIT', 'ERREICHT'].map((v) => ({ value: v, label: label(STATUS_LABELS, v) })),
+      },
+    ];
+  };
+  container.innerHTML = `
+    <div class="page-header"><h3>Qualitätsziele &amp; Maßnahmen</h3><button class="primary" id="btn-add">+ Neues Ziel</button></div>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Verantwortlich', render: (r) => esc(r.responsible_name || '–') },
+        { label: 'Zieltermin', render: (r) => formatDate(r.target_date) },
+        { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERREICHT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+      ],
+      rows,
+      'Noch keine Qualitätsziele.',
+    )}`;
+  container.querySelector('#btn-add').onclick = () =>
+    formModal('Neues Qualitätsziel', fields, { status: 'OFFEN' }, async (data) => {
+      await api('/api/qm/goals', { method: 'POST', body: data });
+      renderQM('goals');
+    });
+  container.querySelectorAll('button.edit').forEach((btn) => {
+    btn.onclick = () => {
+      const row = rows.find((r) => r.id === Number(btn.dataset.id));
+      formModal('Qualitätsziel bearbeiten', fields, row, async (data) => {
+        await api(`/api/qm/goals/${row.id}`, { method: 'PUT', body: data });
+        renderQM('goals');
+      });
+    };
+  });
+}
+
+async function renderQmMeasures(container) {
+  const [rows, goals] = await Promise.all([api('/api/qm/measures'), api('/api/qm/goals')]);
+  const fields = [
+    {
+      name: 'goal_id',
+      label: 'Qualitätsziel (optional)',
+      type: 'select',
+      options: [{ value: '', label: '– kein Ziel –' }, ...goals.map((g) => ({ value: g.id, label: g.title }))],
+    },
+    { name: 'title', label: 'Titel', required: true },
+    { name: 'description', label: 'Beschreibung', type: 'textarea' },
+    { name: 'due_date', label: 'Fällig bis', type: 'date' },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['OFFEN', 'IN_ARBEIT', 'ERLEDIGT'].map((v) => ({ value: v, label: label(STATUS_LABELS, v) })),
+    },
+  ];
+  container.innerHTML = `
+    <div class="page-header"><h3>Maßnahmen</h3><button class="primary" id="btn-add">+ Neue Maßnahme</button></div>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Qualitätsziel', render: (r) => esc(r.goal_title || '–') },
+        { label: 'Fällig bis', render: (r) => formatDate(r.due_date) },
+        { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERLEDIGT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+      ],
+      rows,
+      'Noch keine Maßnahmen.',
+    )}`;
+  container.querySelector('#btn-add').onclick = () =>
+    formModal('Neue Maßnahme', fields, { status: 'OFFEN' }, async (data) => {
+      await api('/api/qm/measures', { method: 'POST', body: data });
+      renderQM('measures');
+    });
+  container.querySelectorAll('button.edit').forEach((btn) => {
+    btn.onclick = () => {
+      const row = rows.find((r) => r.id === Number(btn.dataset.id));
+      formModal('Maßnahme bearbeiten', fields, row, async (data) => {
+        await api(`/api/qm/measures/${row.id}`, { method: 'PUT', body: data });
+        renderQM('measures');
+      });
+    };
+  });
+}
+
+async function renderQmAudits(container) {
+  const rows = await api('/api/qm/audits');
+  const fields = [
+    { name: 'title', label: 'Titel', required: true },
+    { name: 'audit_date', label: 'Datum', type: 'date', required: true },
+    {
+      name: 'result',
+      label: 'Ergebnis',
+      type: 'select',
+      options: ['NICHT_BEWERTET', 'BESTANDEN', 'NICHT_BESTANDEN'].map((v) => ({ value: v, label: label(STATUS_LABELS, v) })),
+    },
+    { name: 'notes', label: 'Notizen', type: 'textarea' },
+  ];
+  container.innerHTML = `
+    <div class="page-header"><h3>Checklisten &amp; Audits</h3><button class="primary" id="btn-add">+ Neues Audit</button></div>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Datum', render: (r) => formatDate(r.audit_date) },
+        { label: 'Prüfer', render: (r) => esc(r.auditor_name || '–') },
+        { label: 'Fortschritt', render: (r) => `${r.checked_count}/${r.item_count} erfüllt` },
+        { label: 'Ergebnis', render: (r) => esc(label(STATUS_LABELS, r.result)) },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+      ],
+      rows,
+      'Noch keine Audits.',
+    )}`;
+  container.querySelector('#btn-add').onclick = () =>
+    formModal(
+      'Neues Audit',
+      fields,
+      { audit_date: today(), result: 'NICHT_BEWERTET' },
+      async (data, form) => {
+        await api('/api/qm/audits', { method: 'POST', body: { ...data, items: collectAuditItems(form) } });
+        renderQM('audits');
+      },
+      {
+        extraHtml: auditItemsHtml([]),
+        onMount: (form) => mountItemsEditor(form, 'audit', emptyAuditRow),
+      },
+    );
+  container.querySelectorAll('button.edit').forEach((btn) => {
+    btn.onclick = async () => {
+      const row = rows.find((r) => r.id === Number(btn.dataset.id));
+      const detail = await api(`/api/qm/audits/${row.id}`);
+      formModal(
+        `Audit: ${row.title}`,
+        fields,
+        detail,
+        async (data, form) => {
+          await api(`/api/qm/audits/${row.id}`, { method: 'PUT', body: { ...data, items: collectAuditItems(form) } });
+          renderQM('audits');
+        },
+        {
+          extraHtml: auditItemsHtml(detail.items),
+          onMount: (form) => mountItemsEditor(form, 'audit', emptyAuditRow),
+        },
+      );
+    };
+  });
+}
+
+async function renderQmReports(container) {
+  const report = await api('/api/qm/reports/overview');
+  const countBy = (rows, status) => Number(rows.find((r) => r.status === status)?.count || 0);
+  const countResult = (rows, result) => Number(rows.find((r) => r.result === result)?.count || 0);
+  const card = (labelText, value) =>
+    `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
+  container.innerHTML = `
+    <h3>Qualitätsbericht</h3>
+    <div class="cards">
+      ${card('Ziele erreicht', countBy(report.goals, 'ERREICHT'))}
+      ${card('Ziele offen / in Arbeit', countBy(report.goals, 'OFFEN') + countBy(report.goals, 'IN_ARBEIT'))}
+      ${card('Maßnahmen erledigt', countBy(report.measures, 'ERLEDIGT'))}
+      ${card('Maßnahmen offen / in Arbeit', countBy(report.measures, 'OFFEN') + countBy(report.measures, 'IN_ARBEIT'))}
+      ${card('Audits bestanden', countResult(report.audits, 'BESTANDEN'))}
+      ${card('Audits nicht bestanden', countResult(report.audits, 'NICHT_BESTANDEN'))}
+    </div>
+    <h3>Letzte Audits</h3>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Datum', render: (r) => formatDate(r.audit_date) },
+        { label: 'Prüfer', render: (r) => esc(r.auditor_name || '–') },
+        { label: 'Ergebnis', render: (r) => esc(label(STATUS_LABELS, r.result)) },
+      ],
+      report.recentAudits,
+      'Noch keine Audits vorhanden.',
+    )}`;
+}
+
+/* ---------- Benutzer ---------- */
+
+async function renderUsers() {
+  const rows = await api('/api/users');
+  const fields = (isNew) => [
+    { name: 'name', label: 'Name', required: true },
+    { name: 'email', label: 'E-Mail', required: isNew },
+    { name: 'password', label: isNew ? 'Passwort' : 'Neues Passwort (leer = unverändert)', type: 'password', required: isNew },
+    {
+      name: 'role',
+      label: 'Rolle',
+      type: 'select',
+      options: Object.entries(ROLE_LABELS).map(([value, text]) => ({ value, label: text })),
+    },
+    { name: 'active', label: 'Aktiv', type: 'checkbox' },
+  ];
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Benutzer &amp; Rollen</h2><button class="primary" id="btn-add">+ Neuer Benutzer</button></div>
+    ${tableHTML(
+      [
+        { label: 'Name', render: (r) => esc(r.name) },
+        { label: 'E-Mail', render: (r) => esc(r.email) },
+        { label: 'Rolle', render: (r) => esc(ROLE_LABELS[r.role] || r.role) },
+        { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
+      ],
+      rows,
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neuer Benutzer', fields(true), { active: true, role: 'PFLEGE' }, async (data) => {
+      await api('/api/users', { method: 'POST', body: data });
+      toast('Benutzer angelegt.');
+      navigate('users');
+    });
+  bindActions(rows, {
+    onEdit: (row) =>
+      formModal('Benutzer bearbeiten', fields(false), row, async (data) => {
+        if (!data.password) delete data.password;
+        if (!data.email) delete data.email;
+        await api(`/api/users/${row.id}`, { method: 'PATCH', body: data });
+        toast('Benutzer gespeichert.');
+        navigate('users');
+      }),
+  });
+}
+
+/* ---------- Einstellungen ---------- */
+
+function renderSettings() {
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Einstellungen</h2></div>
+    <form id="settings-form" style="max-width:420px">
+      <label>Server-Adresse (Backend)
+        <input name="serverUrl" type="text" value="${esc(state.serverUrl)}" required />
+      </label>
+      <p class="subtitle">Beispiel: http://localhost:3100 oder https://pflegerp.example.de</p>
+      <button type="submit" class="primary">Speichern</button>
+    </form>
+    <hr />
+    <p>Angemeldet als <strong>${esc(state.user?.name)}</strong> (${esc(ROLE_LABELS[state.user?.role] || '')}).</p>
+    <button class="secondary" id="logout-btn-2">Abmelden</button>`;
+  document.querySelector('#settings-form').onsubmit = (event) => {
+    event.preventDefault();
+    const serverUrl = event.target.serverUrl.value.trim().replace(/\/+$/, '');
+    state.serverUrl = serverUrl;
+    localStorage.setItem('pflegerp.serverUrl', serverUrl);
+    toast('Server-Adresse gespeichert. Bitte erneut anmelden.');
+    logout();
+  };
+  document.querySelector('#logout-btn-2').onclick = logout;
+}
+
+/* ---------- Start ---------- */
+
+if (state.token && state.user) {
+  showApp();
+} else {
+  showLogin();
+}

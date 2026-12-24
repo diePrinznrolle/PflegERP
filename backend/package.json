@@ -7,7 +7,9 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "dev": "tsc && node dist/index.js"
+    "dev": "tsc && node dist/index.js",
+    "migrate": "tsc && node dist/migrate.js",
+    "seed": "tsc && node dist/seed.js"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -1,3 +1,131 @@
 # Installationsanleitung PflegERP
 
-Die Installationsanleitung wird erstellt, sobald Backend und Desktop-Anwendung umgesetzt sind.
+PflegERP besteht aus zwei Teilen:
+
+1. **Backend-Server** – REST-API mit PostgreSQL-Datenbank. Dieser Teil läuft zentral (Cloud-Server oder/Server im Netzwerk).
+2. **Desktop-Anwendung** – Electron-App für Windows, macOS und Linux. Sie verbindet sich mit dem Backend-Server.
+
+## 1. Backend-Server einrichten
+
+### Voraussetzungen
+
+- Ein Server (Cloud-Server oder eigener Rechner) mit **Node.js 22+** und **PostgreSQL 14+**
+- Root-/Administrator-Zugriff zur Installation
+
+### PostgreSQL vorbereiten
+
+```bash
+# Beispiel unter Debian/Ubuntu
+sudo apt-get install postgresql
+sudo -u postgres psql -c "CREATE USER pflegerp WITH PASSWORD 'ein-sicheres-passwort';"
+sudo -u postgres psql -c "CREATE DATABASE pflegerp OWNER pflegerp;"
+```
+
+### Backend installieren
+
+```bash
+# Repository herunterladen (ZIP von GitHub oder per git clone)
+cd backend
+npm install
+npm run build
+```
+
+### Konfiguration
+
+Eine Datei `.env` im Ordner `backend/` anlegen (oder die Variablen als Systemumgebungsvariablen setzen):
+
+```bash
+DATABASE_URL=postgresql://pflegerp:ein-sicheres-passwort@localhost:5432/pflegerp
+PFLEGERP_PORT=3100
+# Optional: eigene Admin-Zugangsdaten für die Ersteinrichtung
+SEED_ADMIN_EMAIL=admin@ihre-einrichtung.de
+SEED_ADMIN_PASSWORD=Ein-starkes-Passwort!
+SEED_ADMIN_NAME=Geschäftsführung
+```
+
+> Die Variablen werden von Node.js **nicht automatisch** aus `.env` gelesen. Entweder als
+> Systemumgebungsvariablen setzen oder beim Start vorangeben, z. B.:
+> `DATABASE_URL=... PFLEGERP_PORT=3100 npm start`
+
+### Erste Einrichtung (Admin-Benutzer anlegen)
+
+```bash
+npm run seed
+```
+
+Das Datenbankschema wird automatisch angelegt. Der Admin-Benutzer wird nur erzeugt, wenn noch
+keine Benutzer existieren. Ohne `SEED_ADMIN_*`-Variablen lautet der Standard-Login:
+
+- **E-Mail:** `admin@pflegerp.local`
+- **Passwort:** `Admin123!`
+
+**Wichtig:** Dieses Standardpasswort nach der ersten Anmeldung über *Benutzer & Rollen*
+ändern!
+
+### Server starten
+
+```bash
+npm start
+```
+
+Zur Kontrolle: `http://localhost:3100/health` muss `{"status":"ok",...}` liefern.
+
+Für den Dauerbetrieb empfiehlt sich ein systemd-Dienst oder ein Prozessmanager (z. B. PM2).
+Der Server sollte nur über eine Firewall bzw. einen Reverse-Proxy (HTTPS) erreichbar sein.
+
+## 2. Desktop-Anwendung installieren
+
+### Variante A: Selbst bauen
+
+```bash
+cd desktop
+npm install
+npm run build
+npm start
+```
+
+### Variante B: Installationspaket erstellen
+
+```bash
+cd desktop
+npm run pack
+```
+
+Das fertige Installationspaket wird im Ordner `desktop/dist/` abgelegt:
+
+- **Linux:** AppImage
+- **Windows:** NSIS-Installer (zum Bauen wird ein Windows-Rechner benötigt)
+- **macOS:** DMG (zum Bauen wird ein Mac benötigt)
+
+### Erste Verwendung
+
+1. Anwendung starten.
+2. **Server-Adresse** eintragen, z. B. `http://localhost:3100` (lokaler Test) oder die
+   Adresse des zentralen Servers, z. B. `https://pflegerp.ihre-einrichtung.de`.
+3. Mit dem Admin-Zugang anmelden.
+4. Unter *Benutzer & Rollen* weitere Benutzer anlegen (Rollen: Geschäftsführung, Verwaltung,
+   Pflegekraft) und das Standardpasswort ändern.
+
+Die Server-Adresse kann später über *Einstellungen* geändert werden.
+
+## 3. Modulübersicht
+
+| Modul | Inhalt |
+|---|---|
+| Dashboard | Kennzahlen: Bewohner, Personal, Schichten heute, offene Rechnungen, QM-Ziele |
+| Bewohnerakte | Stammdaten, Diagnosen, Notfallkontakte |
+| Personal | Mitarbeiterstammdaten |
+| Dienstplan | Schichten mit Datum, Zeiten und Schichtart |
+| Dokumentation | Pflegeverläufe, Medikation, Hygiene, Beobachtungen (inkl. Medikamenten- und Hygienennachweise) |
+| Abrechnung | Rechnungen mit Positionen, Steuersatz, Status (Entwurf/Offen/Bezahlt/Storniert) |
+| Qualitätsmanagement | Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte |
+| Benutzer & Rollen | Benutzerverwaltung (nur Geschäftsführung) |
+
+## 4. Datenschutz & Betrieb
+
+- **DSGVO:** Zugriff über Rollen und individuelle Benutzerkonten steuern; inaktive Benutzer
+  sofort sperren (Haken „Aktiv“ entfernen).
+- **Aufbewahrung:** Dokumentation und Rechnungen bleiben in der PostgreSQL-Datenbank;
+  regelmäßige Backups der Datenbank einrichten (`pg_dump`).
+- **Netzwerk:** Für den produktiven Betrieb HTTPS verwenden und den Datenbankport nicht
+  öffentlich ins Internet freizugeben.
