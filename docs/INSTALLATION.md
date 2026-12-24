@@ -32,6 +32,25 @@ Das Ergebnis liegt als `PflegERP Setup ...exe` im Ordner `desktop/dist/`.
 
 ## Vollinstallation (Server im Netzwerk / Cloud)
 
+### Zentraler Server mit Startskripten (empfohlen)
+
+So betreibst du PflegERP mit **mehreren Mitarbeitern auf einem gemeinsamen Server**:
+
+1. Installiere auf dem Server **PostgreSQL** und lege eine Datenbank an (Befehle unten).
+2. Kopiere im entpackten Ordner `backend/.env.example` nach `backend/.env` und trage in
+   `DATABASE_URL` die Verbindung zu deinem PostgreSQL-Server ein.
+3. Starte den Server:
+   - **Windows:** `server-windows.bat` (Doppelklick)
+   - **macOS/Linux:** `./server-mac-linux.sh`
+4. Auf den Client-PCs trägst du in der Desktop-App als **Server-Adresse** die Adresse des
+   Servers ein, z. B. `http://SERVER-IP:3100` oder `https://pflegerp.firma.de`.
+   Alle Mitarbeiter greifen dann gleichzeitig auf denselben Server und dieselben Daten zu.
+
+Für den produktiven Betrieb: HTTPS verwenden und den PostgreSQL-Port nicht öffentlich
+ins Internet freigeben.
+
+### Manuelle Installation im Detail
+
 PflegERP besteht aus zwei Teilen:
 
 1. **Backend-Server** – REST-API mit PostgreSQL-Datenbank. Dieser Teil läuft zentral (Cloud-Server oder/Server im Netzwerk).
