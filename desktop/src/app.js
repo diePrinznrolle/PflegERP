@@ -94,6 +94,35 @@ async function api(path, options = {}) {
   return data;
 }
 
+/* ---------- Export-/Backup-Helfer ---------- */
+
+async function fetchText(path) {
+  const res = await fetch(state.serverUrl + path, { headers: { Authorization: 'Bearer ' + state.token } });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.error || 'Export fehlgeschlagen');
+  }
+  return res.text();
+}
+
+async function saveTextFile(filename, content) {
+  if (window.pflegerp?.saveFile) {
+    const result = await window.pflegerp.saveFile(filename, content);
+    if (result?.saved) toast('Datei gespeichert: ' + result.filePath);
+    return;
+  }
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('Datei heruntergeladen: ' + filename);
+}
+
 /* ---------- Tabellen ---------- */
 
 function tableHTML(columns, rows, emptyText = 'Keine Einträge vorhanden.') {
@@ -443,7 +472,7 @@ const residentFields = [
 async function renderResidents() {
   const rows = await api('/api/residents');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><button class="primary" id="btn-add">+ Neuer Bewohner</button></div>
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
     ${tableHTML(
       [
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
@@ -456,6 +485,14 @@ async function renderResidents() {
       ],
       rows,
     )}`;
+  document.querySelector('#btn-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/residents.csv');
+      await saveTextFile('bewohner.csv', csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-add').onclick = () =>
     formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
       await api('/api/residents', { method: 'POST', body: data });
@@ -698,7 +735,7 @@ function invoiceBadge(status) {
 async function renderInvoices() {
   const rows = await api('/api/invoices');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Abrechnung &amp; Finanzen</h2><button class="primary" id="btn-add">+ Neue Rechnung</button></div>
+    <div class="page-header"><h2>Abrechnung &amp; Finanzen</h2><div><button class="secondary" id="btn-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neue Rechnung</button></div></div>
     ${tableHTML(
       [
         { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
@@ -719,6 +756,14 @@ async function renderInvoices() {
       ],
       rows,
     )}`;
+  document.querySelector('#btn-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/invoices.csv');
+      await saveTextFile('rechnungen.csv', csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-add').onclick = () =>
     formModal(
       'Neue Rechnung',
@@ -1109,7 +1154,13 @@ function renderSettings() {
     </form>
     <hr />
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong> (${esc(ROLE_LABELS[state.user?.role] || '')}).</p>
-    <button class="secondary" id="logout-btn-2">Abmelden</button>`;
+    <button class="secondary" id="logout-btn-2">Abmelden</button>
+    ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
+    <hr />
+    <h3>Backup &amp; Wiederherstellung</h3>
+    <button class="secondary" id="btn-backup">Backup erstellen (JSON)</button>
+    <div style="margin-top:0.8rem"><input type="file" id="backup-file" accept=".json" /></div>
+    <button class="secondary" id="btn-restore" style="margin-top:0.5rem">Backup wiederherstellen</button>` : ''}`;
   document.querySelector('#settings-form').onsubmit = (event) => {
     event.preventDefault();
     const serverUrl = event.target.serverUrl.value.trim().replace(/\/+$/, '');
@@ -1119,6 +1170,44 @@ function renderSettings() {
     logout();
   };
   document.querySelector('#logout-btn-2').onclick = logout;
+
+  const backupBtn = document.querySelector('#btn-backup');
+  if (backupBtn) {
+    backupBtn.onclick = async () => {
+      try {
+        const json = await fetchText('/api/backup');
+        await saveTextFile('pflegerp-backup.json', json);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
+  const restoreBtn = document.querySelector('#btn-restore');
+  if (restoreBtn) {
+    restoreBtn.onclick = async () => {
+      const fileInput = document.querySelector('#backup-file');
+      const file = fileInput.files?.[0];
+      if (!file) {
+        toast('Bitte zuerst eine Backup-Datei auswählen.');
+        return;
+      }
+      if (!confirm('Backup wiederherstellen? Die aktuellen Daten werden dabei ersetzt!')) return;
+      try {
+        const text = await file.text();
+        const res = await fetch(state.serverUrl + '/api/backup/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token },
+          body: text,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || 'Wiederherstellung fehlgeschlagen');
+        toast('Backup wiederhergestellt. Bitte erneut anmelden.');
+        logout();
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
 }
 
 /* ---------- Start ---------- */
