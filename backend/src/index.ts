@@ -12,6 +12,7 @@ import { qmRouter } from './routes/qm';
 import { reportsRouter } from './routes/reports';
 import { auditRouter } from './routes/audit';
 import { exportRouter } from './routes/export';
+import { tasksRouter } from './routes/tasks';
 import { residentsRouter } from './routes/residents';
 import { staffRouter } from './routes/staff';
 import { usersRouter } from './routes/users';
@@ -66,6 +67,7 @@ app.use('/api/qm', qmRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/audit', auditRouter);
 app.use('/api', exportRouter);
+app.use('/api/tasks', tasksRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
