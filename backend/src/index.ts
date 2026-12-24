@@ -1,14 +1,69 @@
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
+import { config } from './config';
+import { HttpError } from './http';
+import { runMigrations } from './migrate';
+import { authRouter } from './routes/auth';
+import { dashboardRouter } from './routes/dashboard';
+import { documentationRouter } from './routes/documentation';
+import { invoicesRouter } from './routes/invoices';
+import { qmRouter } from './routes/qm';
+import { residentsRouter } from './routes/residents';
+import { staffRouter } from './routes/staff';
+import { usersRouter } from './routes/users';
 
 const app = express();
-const port = Number(process.env.PORT ?? 3000);
 
 app.use(express.json());
+
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'pflegerp-backend' });
 });
 
-app.listen(port, () => {
-  console.log(`PflegERP Backend lauscht auf Port ${port}`);
+app.use('/api/auth', authRouter);
+app.use('/api/users', usersRouter);
+app.use('/api/residents', residentsRouter);
+app.use('/api', staffRouter);
+app.use('/api/documentation', documentationRouter);
+app.use('/api/invoices', invoicesRouter);
+app.use('/api/qm', qmRouter);
+app.use('/api/dashboard', dashboardRouter);
+
+app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (error instanceof HttpError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  const dbError = error as { code?: string };
+  if (dbError?.code === '23505') {
+    res.status(409).json({ error: 'Ein Eintrag mit diesen Daten existiert bereits.' });
+    return;
+  }
+  if (dbError?.code === '23503') {
+    res.status(400).json({ error: 'Ein verknüpfter Datensatz fehlt.' });
+    return;
+  }
+  console.error(error);
+  res.status(500).json({ error: 'Interner Serverfehler.' });
 });
+
+runMigrations()
+  .then(() => {
+    app.listen(config.port, () => {
+      console.log(`PflegERP Backend lauscht auf Port ${config.port}`);
+    });
+  })
+  .catch((error) => {
+    console.error('Datenbankmigration fehlgeschlagen:', error);
+    process.exit(1);
+  });

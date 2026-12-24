@@ -1,26 +1,53 @@
 # PflegERP
 
-ERP-System für Pflege- und Gesundheitseinrichtungen.
+ERP-System für Pflege- und Gesundheitseinrichtungen. Desktop-Anwendung mit zentralem
+Backend-Server und PostgreSQL-Datenbank.
 
 ## Module
 
-- Bewohner-/Patientenakte
-- Dienstplanung & Personal
-- Pflegedokumentation
-- Abrechnung & Finanzen
-- Qualitätsmanagement (Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte & Nachweise)
+- **Dashboard** – Kennzahlen auf einen Blick
+- **Bewohner-/Patientenakte** – Stammdaten, Diagnosen, Notfallkontakte
+- **Personal & Dienstplanung** – Mitarbeiterstammdaten und Schichtplanung
+- **Pflegedokumentation** – Pflegeverläufe, Medikation, Hygiene, Beobachtungen
+- **Abrechnung & Finanzen** – Rechnungen mit Positionen, Steuersatz und Status
+- **Qualitätsmanagement** – Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte
+- **Benutzer & Rollen** – Geschäftsführung, Verwaltung, Pflegekraft
 
 ## Architektur
 
-- **Backend:** Node.js, Express, TypeScript, PostgreSQL (REST-API)
-- **Desktop:** Electron (Windows, macOS, Linux)
+- **Backend:** Node.js, Express, TypeScript, PostgreSQL (REST-API, Token-Sessions)
+- **Desktop:** Electron (Windows, macOS, Linux), Vanilla-JS-Oberfläche
 
 ## Projektstruktur
 
-- `backend/` – REST-API und Datenbankanbindung
+- `backend/` – REST-API, Datenbankschema, Seed
 - `desktop/` – Desktop-Anwendung
 - `docs/` – Dokumentation und Installationsanleitung
 
-## Status
+## Schnellstart (Entwicklung)
 
-Das Projekt wird derzeit aufgebaut. Die Installationsanleitung befindet sich in [docs/INSTALLATION.md](docs/INSTALLATION.md).
+### Lokal mit einem Kommando (ohne PostgreSQL-Installation)
+
+`backend/start.js` startet Datenbank und Server automatisch mit einem einzigen Kommando:
+`node backend/start.js` – Details in [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+### Manuell
+
+```bash
+# Backend
+cd backend
+npm install
+npm run build
+npm run seed   # legt Admin-Benutzer an (Standard: admin@pflegerp.local / Admin123!)
+npm start      # Port 3100 (PFLEGERP_PORT), Datenbank via DATABASE_URL
+
+# Desktop (zweites Terminal)
+cd desktop
+npm install
+npm start
+```
+
+## Dokumentation
+
+Die vollständige Installationsanleitung für Server und Desktop-Anwendung befindet sich in
+[docs/INSTALLATION.md](docs/INSTALLATION.md).

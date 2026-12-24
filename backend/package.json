@@ -7,9 +7,13 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "dev": "tsc && node dist/index.js"
+    "start:local": "node start.js",
+    "dev": "tsc && node dist/index.js",
+    "migrate": "tsc && node dist/migrate.js",
+    "seed": "tsc && node dist/seed.js"
   },
   "dependencies": {
+    "embedded-postgres": "^19.0.0-beta.20",
     "express": "^4.21.2",
     "pg": "^8.13.1"
   },
