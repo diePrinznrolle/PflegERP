@@ -354,6 +354,7 @@ const MODULES = [
   { id: 'staff', label: 'Personal', render: renderStaff },
   { id: 'shifts', label: 'Dienstplan', render: renderShifts },
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
+  { id: 'templates', label: 'Vorlagen', render: renderTemplates },
   { id: 'tasks', label: 'Aufgaben', render: renderTasks },
   { id: 'attachments', label: 'Anhänge', render: renderAttachments },
   { id: 'notifications', label: 'Benachrichtigungen', render: renderNotifications },
@@ -743,6 +744,50 @@ async function renderDocumentation() {
         navigate('documentation');
       }),
     onDelete: (row) => api(`/api/documentation/${row.id}`, { method: 'DELETE' }),
+  });
+}
+
+/* ---------- Vorlagen verwalten ---------- */
+
+async function renderTemplates() {
+  const templates = await api('/api/documentation/templates');
+  const fields = [
+    {
+      name: 'category',
+      label: 'Kategorie',
+      type: 'select',
+      required: true,
+      options: Object.entries(CATEGORY_LABELS).map(([value, text]) => ({ value, label: text })),
+    },
+    { name: 'title', label: 'Titel', required: true },
+    { name: 'content', label: 'Inhalt', type: 'textarea', required: true },
+  ];
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Dokumentationsvorlagen</h2><button class="primary" id="btn-add">+ Neue Vorlage</button></div>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
+        { label: 'Typ', render: (r) => (r.is_custom ? '<span class="badge open">Eigene</span>' : '<span class="badge">Standard</span>') },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: r.is_custom }) },
+      ],
+      templates,
+      'Keine Vorlagen vorhanden.',
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neue Vorlage', fields, { category: 'PFLEGEVERLAUF' }, async (data) => {
+      await api('/api/documentation/templates', { method: 'POST', body: data });
+      toast('Vorlage angelegt.');
+      navigate('templates');
+    });
+  bindActions(templates, {
+    onEdit: (row) =>
+      formModal('Vorlage bearbeiten', fields, row, async (data) => {
+        await api(`/api/documentation/templates/${row.id}`, { method: 'PUT', body: data });
+        toast('Vorlage gespeichert.');
+        navigate('templates');
+      }),
+    onDelete: (row) => api(`/api/documentation/templates/${row.id}`, { method: 'DELETE' }),
   });
 }
 
