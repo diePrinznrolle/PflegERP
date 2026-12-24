@@ -157,6 +157,15 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS email_log (
+  id SERIAL PRIMARY KEY,
+  kind TEXT NOT NULL,
+  ref_id INTEGER NOT NULL,
+  sent_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  sent_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (kind, ref_id, sent_on)
+);
+
 CREATE INDEX IF NOT EXISTS idx_shifts_staff ON shifts(staff_id);
 CREATE INDEX IF NOT EXISTS idx_shifts_date ON shifts(shift_date);
 CREATE INDEX IF NOT EXISTS idx_documentation_resident ON documentation_entries(resident_id);
