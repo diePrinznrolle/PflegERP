@@ -127,6 +127,15 @@ CREATE TABLE IF NOT EXISTS qm_audit_items (
   comment TEXT
 );
 
+CREATE TABLE IF NOT EXISTS audit_log (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER,
+  user_name TEXT,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_shifts_staff ON shifts(staff_id);
 CREATE INDEX IF NOT EXISTS idx_shifts_date ON shifts(shift_date);
 CREATE INDEX IF NOT EXISTS idx_documentation_resident ON documentation_entries(resident_id);

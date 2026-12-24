@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response } from 'express';
 import path from 'node:path';
 import { config } from './config';
+import { pool } from './db';
 import { HttpError } from './http';
 import { runMigrations } from './migrate';
 import { authRouter } from './routes/auth';
@@ -9,6 +10,7 @@ import { documentationRouter } from './routes/documentation';
 import { invoicesRouter } from './routes/invoices';
 import { qmRouter } from './routes/qm';
 import { reportsRouter } from './routes/reports';
+import { auditRouter } from './routes/audit';
 import { residentsRouter } from './routes/residents';
 import { staffRouter } from './routes/staff';
 import { usersRouter } from './routes/users';
@@ -28,6 +30,24 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/api', (req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    res.on('finish', () => {
+      if (res.statusCode >= 400) return;
+      const user = res.locals.user;
+      pool
+        .query('INSERT INTO audit_log (user_id, user_name, method, path) VALUES ($1, $2, $3, $4)', [
+          user?.id ?? null,
+          user?.name ?? req.body?.email ?? 'unbekannt',
+          req.method,
+          req.originalUrl,
+        ])
+        .catch(() => {});
+    });
+  }
+  next();
+});
+
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'pflegerp-backend' });
 });
@@ -43,6 +63,7 @@ app.use('/api/documentation', documentationRouter);
 app.use('/api/invoices', invoicesRouter);
 app.use('/api/qm', qmRouter);
 app.use('/api/reports', reportsRouter);
+app.use('/api/audit', auditRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

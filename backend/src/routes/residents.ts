@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../auth';
+import { requireAuth, requireRole } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
@@ -74,5 +74,15 @@ residentsRouter.put(
     if (!updated) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
     const resident = await queryOne('SELECT * FROM residents WHERE id = $1', [id]);
     res.json(resident);
+  }),
+);
+
+residentsRouter.delete(
+  '/:id',
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('DELETE FROM residents WHERE id = $1 RETURNING id', [Number(req.params.id)]);
+    if (rows.length === 0) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
+    res.json({ ok: true });
   }),
 );
