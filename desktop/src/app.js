@@ -1,7 +1,12 @@
 /* PflegERP Desktop – Oberflächenlogik (Vanilla JS, spricht mit der REST-API des Backends) */
 
+const defaultServerUrl =
+  location.protocol === 'http:' || location.protocol === 'https:'
+    ? location.origin
+    : 'http://localhost:3100';
+
 const state = {
-  serverUrl: localStorage.getItem('pflegerp.serverUrl') || 'http://localhost:3100',
+  serverUrl: localStorage.getItem('pflegerp.serverUrl') || defaultServerUrl,
   token: localStorage.getItem('pflegerp.token') || '',
   user: JSON.parse(localStorage.getItem('pflegerp.user') || 'null'),
 };
@@ -338,9 +343,11 @@ function renderNav() {
     btn.onclick = () => navigate(mod.id);
     nav.appendChild(btn);
   }
+  const roleLabel = ROLE_LABELS[state.user?.role] || state.user?.role;
+  const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#user-box').innerHTML = `
     <div><strong>${esc(state.user?.name)}</strong></div>
-    <div>${esc(ROLE_LABELS[state.user?.role] || state.user?.role)}</div>
+    ${showRole ? `<div>${esc(roleLabel)}</div>` : ''}
     <button class="secondary small" id="logout-btn" style="margin-top:0.5rem">Abmelden</button>`;
   document.querySelector('#logout-btn').onclick = logout;
 }

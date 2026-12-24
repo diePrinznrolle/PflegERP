@@ -1,4 +1,5 @@
 import express, { NextFunction, Request, Response } from 'express';
+import path from 'node:path';
 import { config } from './config';
 import { HttpError } from './http';
 import { runMigrations } from './migrate';
@@ -29,6 +30,9 @@ app.use((req, res, next) => {
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'pflegerp-backend' });
 });
+
+const desktopSrc = path.resolve(__dirname, '../../desktop/src');
+app.use('/app', express.static(desktopSrc));
 
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
