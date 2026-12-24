@@ -32,8 +32,15 @@ jobs:
         run: |
           $staging = "pflegerp-komplett"
           New-Item -ItemType Directory -Force -Path $staging | Out-Null
-          robocopy . $staging /E /XD .git node_modules dist data /XF *.log
-          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          git ls-files | ForEach-Object {
+            $file = $_.Trim()
+            if ($file) {
+              $dest = Join-Path $staging $file
+              $dir = Split-Path $dest -Parent
+              if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+              Copy-Item -Path $file -Destination $dest -Force
+            }
+          }
           $exe = Get-ChildItem "desktop/dist/*.exe" | Select-Object -First 1
           Copy-Item $exe.FullName "$staging/PflegERP-Setup.exe"
           Compress-Archive -Path "$staging/*" -DestinationPath "pflegerp-komplett.zip" -Force
