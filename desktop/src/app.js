@@ -321,6 +321,42 @@ const emptyAuditRow = `<div class="item-row">
   <button type="button" class="danger small remove-item">×</button>
 </div>`;
 
+/* ---------- Updates ---------- */
+
+const APP_VERSION = '0.2.0';
+
+async function checkForUpdates() {
+  if (state.user?.role === 'KUNDE') return;
+  try {
+    const res = await api('/api/updates/check?current=' + encodeURIComponent(APP_VERSION));
+    if (res.updateAvailable) showUpdateBanner(res);
+  } catch {
+    // Update-Prüfung fehlgeschlagen
+  }
+}
+
+function showUpdateBanner(info) {
+  if (document.querySelector('#update-banner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'update-banner';
+  banner.className = 'update-banner';
+  banner.innerHTML = `<strong>Update verfügbar: Version ${esc(info.serverVersion)}</strong>
+    <span>Deine Version: ${esc(APP_VERSION)}</span>
+    <button class="primary small" id="update-download">Update herunterladen</button>
+    <button class="secondary small" id="update-later">Später</button>`;
+  document.body.appendChild(banner);
+  banner.querySelector('#update-download').onclick = () => openUpdateUrl(info.downloadUrl);
+  banner.querySelector('#update-later').onclick = () => banner.remove();
+}
+
+function openUpdateUrl(url) {
+  if (window.pflegerp?.openExternal) {
+    window.pflegerp.openExternal(url);
+  } else {
+    window.open(url, '_blank');
+  }
+}
+
 /* ---------- Login / Shell ---------- */
 
 function showLogin() {
@@ -335,6 +371,7 @@ function showApp() {
   document.querySelector('#app-view').classList.remove('hidden');
   renderNav();
   navigate(state.user?.role === 'KUNDE' ? 'residents' : 'dashboard');
+  checkForUpdates();
 }
 
 function logout() {
@@ -1482,6 +1519,7 @@ function renderSettings() {
       <p class="subtitle">Beispiel: http://localhost:3100 oder https://pflegerp.example.de</p>
       <button type="submit" class="primary">Speichern</button>
     </form>
+    <button type="button" class="secondary" id="btn-check-updates" style="margin-top:0.5rem">Updates prüfen</button>
     <hr />
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong> (${esc(ROLE_LABELS[state.user?.role] || '')}).</p>
     <button class="secondary" id="logout-btn-2">Abmelden</button>
@@ -1500,6 +1538,20 @@ function renderSettings() {
     logout();
   };
   document.querySelector('#logout-btn-2').onclick = logout;
+
+  const checkUpdatesBtn = document.querySelector('#btn-check-updates');
+  if (checkUpdatesBtn) {
+    checkUpdatesBtn.onclick = async () => {
+      if (state.user?.role === 'KUNDE') return;
+      try {
+        const res = await api('/api/updates/check?current=' + encodeURIComponent(APP_VERSION));
+        if (res.updateAvailable) showUpdateBanner(res);
+        else toast('Du hast die aktuellste Version.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
 
   const backupBtn = document.querySelector('#btn-backup');
   if (backupBtn) {

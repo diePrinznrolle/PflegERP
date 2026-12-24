@@ -13,6 +13,7 @@ import { reportsRouter } from './routes/reports';
 import { auditRouter } from './routes/audit';
 import { exportRouter } from './routes/export';
 import { tasksRouter } from './routes/tasks';
+import { updatesRouter } from './routes/updates';
 import { attachmentsRouter } from './routes/attachments';
 import { notificationsRouter, sendReminders } from './routes/reminders';
 import { residentsRouter } from './routes/residents';
@@ -72,6 +73,7 @@ app.use('/api', exportRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/attachments', attachmentsRouter);
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/updates', updatesRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
