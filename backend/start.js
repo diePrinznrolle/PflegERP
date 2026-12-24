@@ -49,7 +49,7 @@ loadEnvFile();
 
 const API_PORT = Number(process.env.PFLEGERP_PORT || 3100);
 const PG_PORT = Number(process.env.PFLEGERP_PG_PORT || 5433);
-const DATA_DIR = path.join(__dirname, 'data', 'db');
+const DATA_DIR = process.env.PFLEGERP_DATA_DIR || path.join(__dirname, 'data', 'db');
 
 function ensureSetup() {
   if (!fs.existsSync(path.join(__dirname, 'node_modules'))) {
@@ -67,7 +67,7 @@ async function main() {
   let pg = null;
   try {
     if (!process.env.DATABASE_URL) {
-      const EmbeddedPostgres = require('embedded-postgres').default;
+      const { default: EmbeddedPostgres } = await import('embedded-postgres');
       console.log('PflegERP Server wird gestartet (lokaler Modus mit eingebetteter Datenbank) ...');
       pg = new EmbeddedPostgres({
         databaseDir: DATA_DIR,

@@ -21,6 +21,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Backend-Abhaengigkeiten installieren
+        working-directory: backend
+        run: npm install
+      - name: Backend kompilieren
+        working-directory: backend
+        run: npm run build
+      - name: Backend-Dev-Abhaengigkeiten entfernen
+        working-directory: backend
+        run: npm prune --omit=dev
       - name: Desktop-Abhaengigkeiten installieren
         working-directory: desktop
         run: npm install
