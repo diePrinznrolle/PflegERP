@@ -325,6 +325,7 @@ const MODULES = [
   { id: 'shifts', label: 'Dienstplan', render: renderShifts },
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
   { id: 'invoices', label: 'Abrechnung', render: renderInvoices },
+  { id: 'reports', label: 'Berichte', render: renderReports },
   { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
   { id: 'users', label: 'Benutzer', render: renderUsers, roles: ['GESCHAEFTSFUEHRUNG'] },
   { id: 'settings', label: 'Einstellungen', render: renderSettings },
@@ -757,6 +758,62 @@ async function renderInvoices() {
       navigate('invoices');
     },
   });
+}
+
+/* ---------- Berichte & Statistiken ---------- */
+
+async function renderReports() {
+  const d = await api('/api/reports/overview');
+  const card = (labelText, value) =>
+    `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
+  const openTotal = d.openInvoices.reduce((sum, r) => sum + Number(r.amount_gross || 0), 0);
+  const shiftsTotal = d.shiftsThisMonth.reduce((sum, r) => sum + Number(r.count || 0), 0);
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Berichte &amp; Statistiken</h2></div>
+    <div class="cards">
+      ${card('Offene Rechnungen', d.openInvoices.length)}
+      ${card('Offener Betrag', euro(openTotal))}
+      ${card('Dokumentation dieses Monat', d.documentationThisMonth.count)}
+      ${card('Schichten dieses Monat', shiftsTotal)}
+    </div>
+    <h3>Offene Rechnungen</h3>
+    ${tableHTML(
+      [
+        { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
+        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Fällig', render: (r) => formatDate(r.due_date) },
+        { label: 'Brutto', render: (r) => euro(r.amount_gross) },
+      ],
+      d.openInvoices,
+      'Keine offenen Rechnungen.',
+    )}
+    <h3 style="margin-top:1.5rem">Dokumentation nach Kategorie</h3>
+    ${tableHTML(
+      [
+        { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
+        { label: 'Anzahl', render: (r) => esc(r.count) },
+      ],
+      d.documentationByCategory,
+      'Keine Dokumentation vorhanden.',
+    )}
+    <h3 style="margin-top:1.5rem">Schichten diesen Monat</h3>
+    ${tableHTML(
+      [
+        { label: 'Mitarbeiter/in', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
+        { label: 'Anzahl', render: (r) => esc(r.count) },
+      ],
+      d.shiftsThisMonth,
+      'Keine Schichten diesen Monat.',
+    )}
+    <h3 style="margin-top:1.5rem">Rechnungen nach Status</h3>
+    ${tableHTML(
+      [
+        { label: 'Status', render: (r) => esc(label(STATUS_LABELS, r.status)) },
+        { label: 'Anzahl', render: (r) => esc(r.count) },
+      ],
+      d.invoicesByStatus,
+      'Keine Rechnungen vorhanden.',
+    )}`;
 }
 
 /* ---------- Qualitätsmanagement ---------- */

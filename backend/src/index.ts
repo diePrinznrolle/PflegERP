@@ -8,6 +8,7 @@ import { dashboardRouter } from './routes/dashboard';
 import { documentationRouter } from './routes/documentation';
 import { invoicesRouter } from './routes/invoices';
 import { qmRouter } from './routes/qm';
+import { reportsRouter } from './routes/reports';
 import { residentsRouter } from './routes/residents';
 import { staffRouter } from './routes/staff';
 import { usersRouter } from './routes/users';
@@ -41,6 +42,7 @@ app.use('/api', staffRouter);
 app.use('/api/documentation', documentationRouter);
 app.use('/api/invoices', invoicesRouter);
 app.use('/api/qm', qmRouter);
+app.use('/api/reports', reportsRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
