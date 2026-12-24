@@ -23,6 +23,24 @@
       "src/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "../backend/dist",
+        "to": "backend/dist"
+      },
+      {
+        "from": "../backend/node_modules",
+        "to": "backend/node_modules"
+      },
+      {
+        "from": "../backend/start.js",
+        "to": "backend/start.js"
+      },
+      {
+        "from": "../backend/package.json",
+        "to": "backend/package.json"
+      }
+    ],
     "linux": {
       "target": ["AppImage"]
     },
