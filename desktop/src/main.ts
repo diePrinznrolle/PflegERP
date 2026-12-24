@@ -91,3 +91,10 @@ ipcMain.handle('pflegerp:save-file', async (_event, filename: string, content: s
   await fs.promises.writeFile(filePath, content, 'utf8');
   return { saved: true, filePath };
 });
+
+ipcMain.handle('pflegerp:save-binary', async (_event, filename: string, base64: string) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: filename });
+  if (canceled || !filePath) return { saved: false };
+  await fs.promises.writeFile(filePath, Buffer.from(base64, 'base64'));
+  return { saved: true, filePath };
+});

@@ -126,12 +126,18 @@ exportRouter.get(
       const rows = await query(`SELECT * FROM ${table}`);
       data[table] = normalizeRows(table, rows as Record<string, unknown>[]);
     }
+    const attachmentRows = await query(
+      `SELECT id, resident_id, file_name, file_type, uploaded_by, created_at, encode(file_data, 'base64') AS file_data_base64
+       FROM attachments`,
+    );
+    data['attachments'] = attachmentRows as Record<string, unknown>[];
     res.json({ version: 1, created_at: new Date().toISOString(), data });
   }),
 );
 
 const DELETE_ORDER = [
   'sessions',
+  'attachments',
   'invoice_items',
   'qm_audit_items',
   'qm_measures',
@@ -147,8 +153,9 @@ const DELETE_ORDER = [
 ];
 
 const INSERT_ORDER = [
-  'users',
   'residents',
+  'users',
+  'attachments',
   'staff',
   'shifts',
   'documentation_entries',
@@ -170,7 +177,11 @@ async function restoreBackup(data: Record<string, unknown[]>): Promise<void> {
     }
     for (const table of INSERT_ORDER) {
       const rows = (data[table] ?? []) as Record<string, unknown>[];
-      for (const row of rows) {
+      for (let row of rows) {
+        if (table === 'attachments' && row.file_data_base64) {
+          row = { ...row, file_data: Buffer.from(String(row.file_data_base64), 'base64') };
+          delete row.file_data_base64;
+        }
         const keys = Object.keys(row);
         if (keys.length === 0) continue;
         await client.query(
