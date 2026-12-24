@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -97,4 +97,9 @@ ipcMain.handle('pflegerp:save-binary', async (_event, filename: string, base64: 
   if (canceled || !filePath) return { saved: false };
   await fs.promises.writeFile(filePath, Buffer.from(base64, 'base64'));
   return { saved: true, filePath };
+});
+
+ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
+  await shell.openExternal(url);
+  return { ok: true };
 });
