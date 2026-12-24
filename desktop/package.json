@@ -1,0 +1,18 @@
+{
+  "name": "pflegerp-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PflegERP Desktop-Anwendung",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && electron .",
+    "pack": "electron-builder"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^33.3.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2"
+  }
+}
