@@ -1,4 +1,5 @@
 import { pool } from './db';
+import { documentationTemplates } from './templates';
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
@@ -146,6 +147,16 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS documentation_templates (
+  id SERIAL PRIMARY KEY,
+  template_key TEXT NOT NULL UNIQUE,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  is_custom BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id SERIAL PRIMARY KEY,
   resident_id INTEGER REFERENCES residents(id) ON DELETE CASCADE,
@@ -180,6 +191,13 @@ ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUE
 
 export async function runMigrations(): Promise<void> {
   await pool.query(SCHEMA_SQL);
+  for (const template of documentationTemplates) {
+    await pool.query(
+      `INSERT INTO documentation_templates (template_key, category, title, content, is_custom)
+       VALUES ($1, $2, $3, $4, FALSE) ON CONFLICT (template_key) DO NOTHING`,
+      [template.id, template.category, template.title, template.content],
+    );
+  }
 }
 
 if (require.main === module) {

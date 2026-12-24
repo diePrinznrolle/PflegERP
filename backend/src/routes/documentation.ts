@@ -3,7 +3,6 @@ import { requireAuth, SessionUser } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
-import { documentationTemplates } from '../templates';
 
 export const documentationRouter = Router();
 
@@ -18,9 +17,15 @@ documentationRouter.use((req, res, next) => {
   next();
 });
 
-documentationRouter.get('/templates', (_req, res) => {
-  res.json(documentationTemplates);
-});
+documentationRouter.get(
+  '/templates',
+  asyncHandler(async (_req, res) => {
+    const templates = await query(
+      'SELECT id, template_key, category, title, content, is_custom FROM documentation_templates ORDER BY is_custom, title',
+    );
+    res.json(templates);
+  }),
+);
 
 const CATEGORIES = ['PFLEGEVERLAUF', 'MEDIKATION', 'HYGIENE', 'BEOBACHTUNG', 'SONSTIGES'];
 const ENTRY_FIELDS = ['resident_id', 'entry_date', 'category', 'title', 'content'];
@@ -93,6 +98,52 @@ documentationRouter.delete(
       Number(req.params.id),
     ]);
     if (rows.length === 0) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
+    res.json({ ok: true });
+  }),
+);
+
+documentationRouter.post(
+  '/templates',
+  asyncHandler(async (req, res) => {
+    required(req.body, ['category', 'title', 'content']);
+    if (!CATEGORIES.includes(req.body.category)) {
+      throw new HttpError(400, 'Ungültige Kategorie.');
+    }
+    const rows = await query(
+      `INSERT INTO documentation_templates (template_key, category, title, content, is_custom)
+       VALUES ($1, $2, $3, $4, TRUE)
+       RETURNING id, template_key, category, title, content, is_custom`,
+      [`custom-${Date.now()}`, req.body.category, req.body.title, req.body.content],
+    );
+    res.status(201).json(rows[0]);
+  }),
+);
+
+documentationRouter.put(
+  '/templates/:id',
+  asyncHandler(async (req, res) => {
+    if (req.body.category && !CATEGORIES.includes(req.body.category)) {
+      throw new HttpError(400, 'Ungültige Kategorie.');
+    }
+    const id = Number(req.params.id);
+    const updated = await updateRow('documentation_templates', id, pick(req.body, ['category', 'title', 'content']));
+    if (!updated) throw new HttpError(404, 'Vorlage nicht gefunden.');
+    res.json(
+      await queryOne('SELECT id, template_key, category, title, content, is_custom FROM documentation_templates WHERE id = $1', [
+        id,
+      ]),
+    );
+  }),
+);
+
+documentationRouter.delete(
+  '/templates/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const template = await queryOne<{ is_custom: boolean }>('SELECT is_custom FROM documentation_templates WHERE id = $1', [id]);
+    if (!template) throw new HttpError(404, 'Vorlage nicht gefunden.');
+    if (!template.is_custom) throw new HttpError(400, 'Standardvorlagen können nicht gelöscht werden.');
+    await query('DELETE FROM documentation_templates WHERE id = $1', [id]);
     res.json({ ok: true });
   }),
 );
