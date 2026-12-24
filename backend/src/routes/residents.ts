@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../auth';
+import { requireAuth, requireRole, SessionUser } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
@@ -7,6 +7,15 @@ import { pick, updateRow } from '../util';
 export const residentsRouter = Router();
 
 residentsRouter.use(requireAuth);
+
+residentsRouter.use((req, res, next) => {
+  const user = res.locals.user as SessionUser;
+  if (user.role !== 'KUNDE') return next();
+  if (req.method !== 'GET') return next(new HttpError(403, 'Keine Berechtigung.'));
+  if (!user.resident_id) return next(new HttpError(403, 'Kein Bewohner zugewiesen.'));
+  req.query.resident_id = String(user.resident_id);
+  next();
+});
 
 const FIELDS = [
   'first_name',
@@ -30,6 +39,10 @@ residentsRouter.get(
     if (req.query.q) {
       params.push(`%${String(req.query.q)}%`);
       conditions.push(`(first_name ILIKE $${params.length} OR last_name ILIKE $${params.length})`);
+    }
+    if (req.query.resident_id) {
+      params.push(Number(req.query.resident_id));
+      conditions.push(`id = $${params.length}`);
     }
     if (req.query.active !== undefined) {
       params.push(req.query.active === 'true');
@@ -60,6 +73,10 @@ residentsRouter.post(
 residentsRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
+    const user = res.locals.user as SessionUser;
+    if (user.role === 'KUNDE' && Number(req.params.id) !== user.resident_id) {
+      throw new HttpError(404, 'Bewohner/in nicht gefunden.');
+    }
     const resident = await queryOne('SELECT * FROM residents WHERE id = $1', [Number(req.params.id)]);
     if (!resident) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
     res.json(resident);

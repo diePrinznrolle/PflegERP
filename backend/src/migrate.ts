@@ -142,6 +142,10 @@ CREATE INDEX IF NOT EXISTS idx_documentation_resident ON documentation_entries(r
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_qm_measures_goal ON qm_measures(goal_id);
 CREATE INDEX IF NOT EXISTS idx_qm_audit_items_audit ON qm_audit_items(audit_id);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE', 'KUNDE'));
 `;
 
 export async function runMigrations(): Promise<void> {

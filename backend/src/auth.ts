@@ -6,7 +6,8 @@ export interface SessionUser {
   id: number;
   name: string;
   email: string;
-  role: 'GESCHAEFTSFUEHRUNG' | 'VERWALTUNG' | 'PFLEGE';
+  role: 'GESCHAEFTSFUEHRUNG' | 'VERWALTUNG' | 'PFLEGE' | 'KUNDE';
+  resident_id?: number | null;
 }
 
 export async function requireAuth(
@@ -19,13 +20,19 @@ export async function requireAuth(
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) throw new HttpError(401, 'Anmeldung erforderlich.');
     const user = await queryOne<SessionUser & { expires_at: Date }>(
-      `SELECT u.id, u.name, u.email, u.role, s.expires_at
+      `SELECT u.id, u.name, u.email, u.role, u.resident_id, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token = $1 AND u.active = TRUE`,
       [token],
     );
     if (!user || new Date(user.expires_at) < new Date()) {
       throw new HttpError(401, 'Sitzung abgelaufen. Bitte erneut anmelden.');
+    }
+    if (user.role === 'KUNDE') {
+      const allowed = ['/api/auth/', '/api/residents', '/api/documentation'];
+      if (!allowed.some((prefix) => req.originalUrl.startsWith(prefix))) {
+        throw new HttpError(403, 'Keine Berechtigung für diesen Bereich.');
+      }
     }
     res.locals.user = user as SessionUser;
     res.locals.token = token;
