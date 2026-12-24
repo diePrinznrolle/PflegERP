@@ -582,10 +582,41 @@ async function shiftFields() {
   ];
 }
 
+let shiftsMonth = new Date().toISOString().slice(0, 7);
+
+function shiftPad(n) {
+  return String(n).padStart(2, '0');
+}
+
 async function renderShifts() {
-  const rows = await api('/api/shifts');
+  const [year, month] = shiftsMonth.split('-').map(Number);
+  const firstDay = new Date(year, month - 1, 1);
+  const lastDay = new Date(year, month, 0);
+  const from = `${year}-${shiftPad(month)}-01`;
+  const to = `${lastDay.getFullYear()}-${shiftPad(lastDay.getMonth() + 1)}-${shiftPad(lastDay.getDate())}`;
+  const rows = await api('/api/shifts?from=' + from + '&to=' + to);
+  const startWeekday = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = lastDay.getDate();
+  let calendarCells = '';
+  for (let i = 0; i < startWeekday; i += 1) calendarCells += '<div></div>';
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dateStr = `${year}-${shiftPad(month)}-${shiftPad(day)}`;
+    const dayShifts = rows.filter((s) => String(s.shift_date).slice(0, 10) === dateStr);
+    calendarCells += `<div class="cal-day"><div class="cal-num">${day}</div>${dayShifts
+      .map((s) => `<div class="cal-shift">${esc(s.staff_last_name)} ${esc(String(s.start_time).slice(0, 5))}</div>`)
+      .join('')}</div>`;
+  }
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Dienstplan</h2><button class="primary" id="btn-add">+ Neue Schicht</button></div>
+    <div class="page-header">
+      <button class="secondary" id="cal-prev">«</button>
+      <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
+      <button class="secondary" id="cal-next">»</button>
+    </div>
+    <div class="cal-grid">
+      ${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<div class="cal-head">${d}</div>`).join('')}
+      ${calendarCells}
+    </div>
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.shift_date) },
@@ -613,6 +644,16 @@ async function renderShifts() {
       }),
     onDelete: (row) => api(`/api/shifts/${row.id}`, { method: 'DELETE' }),
   });
+  document.querySelector('#cal-prev').onclick = () => {
+    const d = new Date(year, month - 2, 1);
+    shiftsMonth = `${d.getFullYear()}-${shiftPad(d.getMonth() + 1)}`;
+    renderShifts();
+  };
+  document.querySelector('#cal-next').onclick = () => {
+    const d = new Date(year, month, 1);
+    shiftsMonth = `${d.getFullYear()}-${shiftPad(d.getMonth() + 1)}`;
+    renderShifts();
+  };
 }
 
 /* ---------- Dokumentation ---------- */
