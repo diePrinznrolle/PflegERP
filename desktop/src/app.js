@@ -354,6 +354,7 @@ const MODULES = [
   { id: 'staff', label: 'Personal', render: renderStaff },
   { id: 'shifts', label: 'Dienstplan', render: renderShifts },
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
+  { id: 'tasks', label: 'Aufgaben', render: renderTasks },
   { id: 'invoices', label: 'Abrechnung', render: renderInvoices },
   { id: 'reports', label: 'Berichte', render: renderReports },
   { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
@@ -699,6 +700,75 @@ async function renderDocumentation() {
         navigate('documentation');
       }),
     onDelete: (row) => api(`/api/documentation/${row.id}`, { method: 'DELETE' }),
+  });
+}
+
+/* ---------- Erinnerungen & Aufgaben ---------- */
+
+async function renderTasks() {
+  const [rows, residents] = await Promise.all([api('/api/tasks'), api('/api/residents')]);
+  const fields = [
+    { name: 'title', label: 'Titel', required: true },
+    {
+      name: 'resident_id',
+      label: 'Bewohner/in (optional)',
+      type: 'select',
+      options: [
+        { value: '', label: '– keine Zuordnung –' },
+        ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+      ],
+    },
+    { name: 'due_date', label: 'Fällig am', type: 'date' },
+    { name: 'description', label: 'Beschreibung', type: 'textarea' },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['OFFEN', 'ERLEDIGT'].map((v) => ({ value: v, label: label(STATUS_LABELS, v) })),
+    },
+  ];
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Erinnerungen &amp; Aufgaben</h2><button class="primary" id="btn-add">+ Neue Aufgabe</button></div>
+    ${tableHTML(
+      [
+        { label: 'Titel', render: (r) => esc(r.title) },
+        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
+        { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERLEDIGT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
+        {
+          label: '',
+          className: 'actions',
+          render: (r) =>
+            actionsHTML(r.id, {
+              remove: true,
+              extra: `<button class="secondary small extra" data-id="${r.id}">${r.status === 'ERLEDIGT' ? 'Wieder öffnen' : 'Erledigt'}</button>`,
+            }),
+        },
+      ],
+      rows,
+      'Keine Aufgaben vorhanden.',
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal('Neue Aufgabe', fields, { status: 'OFFEN' }, async (data) => {
+      await api('/api/tasks', { method: 'POST', body: data });
+      toast('Aufgabe angelegt.');
+      navigate('tasks');
+    });
+  bindActions(rows, {
+    onEdit: (row) =>
+      formModal('Aufgabe bearbeiten', fields, row, async (data) => {
+        await api(`/api/tasks/${row.id}`, { method: 'PUT', body: data });
+        toast('Änderungen gespeichert.');
+        navigate('tasks');
+      }),
+    onDelete: (row) => api(`/api/tasks/${row.id}`, { method: 'DELETE' }),
+    onExtra: async (row) => {
+      await api(`/api/tasks/${row.id}`, {
+        method: 'PUT',
+        body: { status: row.status === 'ERLEDIGT' ? 'OFFEN' : 'ERLEDIGT' },
+      });
+      navigate('tasks');
+    },
   });
 }
 
