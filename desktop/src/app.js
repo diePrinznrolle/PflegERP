@@ -566,9 +566,18 @@ async function renderShifts() {
 
 /* ---------- Dokumentation ---------- */
 
-async function documentationFields() {
+async function documentationFields(templates = []) {
   const residents = await api('/api/residents');
   return [
+    {
+      name: 'template',
+      label: 'Vorlage (optional)',
+      type: 'select',
+      options: [
+        { value: '', label: '– keine Vorlage –' },
+        ...templates.map((t) => ({ value: t.id, label: t.title })),
+      ],
+    },
     {
       name: 'resident_id',
       label: 'Bewohner/in',
@@ -589,8 +598,23 @@ async function documentationFields() {
   ];
 }
 
+function mountTemplateAutofill(form, templates) {
+  const select = form.querySelector('[name="template"]');
+  if (!select) return;
+  select.onchange = () => {
+    const tpl = templates.find((t) => String(t.id) === select.value);
+    if (!tpl) return;
+    form.querySelector('[name="category"]').value = tpl.category;
+    form.querySelector('[name="title"]').value = tpl.title;
+    form.querySelector('[name="content"]').value = tpl.content;
+  };
+}
+
 async function renderDocumentation() {
-  const rows = await api('/api/documentation');
+  const [rows, templates] = await Promise.all([
+    api('/api/documentation'),
+    api('/api/documentation/templates').catch(() => []),
+  ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Pflegedokumentation</h2><button class="primary" id="btn-add">+ Neuer Eintrag</button></div>
     ${tableHTML(
@@ -605,14 +629,22 @@ async function renderDocumentation() {
       rows,
     )}`;
   document.querySelector('#btn-add').onclick = () =>
-    formModal('Neuer Dokumentationseintrag', documentationFields, { entry_date: today(), category: 'PFLEGEVERLAUF' }, async (data) => {
-      await api('/api/documentation', { method: 'POST', body: data });
-      toast('Eintrag gespeichert.');
-      navigate('documentation');
-    });
+    formModal(
+      'Neuer Dokumentationseintrag',
+      documentationFields(templates),
+      { entry_date: today(), category: 'PFLEGEVERLAUF' },
+      async (data) => {
+        delete data.template;
+        await api('/api/documentation', { method: 'POST', body: data });
+        toast('Eintrag gespeichert.');
+        navigate('documentation');
+      },
+      { onMount: (form) => mountTemplateAutofill(form, templates) },
+    );
   bindActions(rows, {
     onEdit: (row) =>
-      formModal('Eintrag bearbeiten', documentationFields, row, async (data) => {
+      formModal('Eintrag bearbeiten', documentationFields(templates), row, async (data) => {
+        delete data.template;
         await api(`/api/documentation/${row.id}`, { method: 'PUT', body: data });
         toast('Änderungen gespeichert.');
         navigate('documentation');

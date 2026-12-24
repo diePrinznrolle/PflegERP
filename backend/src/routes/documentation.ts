@@ -3,10 +3,15 @@ import { requireAuth } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
+import { documentationTemplates } from '../templates';
 
 export const documentationRouter = Router();
 
 documentationRouter.use(requireAuth);
+
+documentationRouter.get('/templates', (_req, res) => {
+  res.json(documentationTemplates);
+});
 
 const CATEGORIES = ['PFLEGEVERLAUF', 'MEDIKATION', 'HYGIENE', 'BEOBACHTUNG', 'SONSTIGES'];
 const ENTRY_FIELDS = ['resident_id', 'entry_date', 'category', 'title', 'content'];

@@ -167,7 +167,7 @@ Die Server-Adresse kann später über *Einstellungen* geändert werden.
 | Bewohnerakte | Stammdaten, Diagnosen, Notfallkontakte |
 | Personal | Mitarbeiterstammdaten |
 | Dienstplan | Schichten mit Datum, Zeiten und Schichtart |
-| Dokumentation | Pflegeverläufe, Medikation, Hygiene, Beobachtungen (inkl. Medikamenten- und Hygienennachweise) |
+| Dokumentation | Pflegeverläufe, Medikation, Hygiene, Beobachtungen – mit Vorlagen (Pflegeanamnese, Pflegebericht, Medikamentengabe, Hygienescheck, Wunddokumentation) |
 | Abrechnung | Rechnungen mit Positionen, Steuersatz, Status (Entwurf/Offen/Bezahlt/Storniert) |
 | Qualitätsmanagement | Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte |
 | Benutzer & Rollen | Benutzerverwaltung (nur Geschäftsführung) |
