@@ -26,4 +26,7 @@ if not exist node_modules (
   call npm install --no-audit --no-fund
 )
 call npm start
+rem Desktop-App geschlossen -> lokalen Server ebenfalls beenden
+taskkill /F /T /FI "WINDOWTITLE eq PflegERP Server" >nul 2>&1
+echo PflegERP wurde beendet.
 pause

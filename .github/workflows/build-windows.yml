@@ -1,0 +1,29 @@
+name: Windows-Installer bauen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Desktop-Abhaengigkeiten installieren
+        working-directory: desktop
+        run: npm install
+      - name: Installer bauen
+        working-directory: desktop
+        run: npm run pack
+      - name: Installer als Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: pflegerp-windows-installer
+          path: desktop/dist/*.exe
