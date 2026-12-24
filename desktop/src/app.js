@@ -15,6 +15,7 @@ const ROLE_LABELS = {
   GESCHAEFTSFUEHRUNG: 'Geschäftsführung',
   VERWALTUNG: 'Verwaltung',
   PFLEGE: 'Pflegekraft',
+  KUNDE: 'Kunde/Angehörige',
 };
 
 const STATUS_LABELS = {
@@ -333,7 +334,7 @@ function showApp() {
   document.querySelector('#login-view').classList.add('hidden');
   document.querySelector('#app-view').classList.remove('hidden');
   renderNav();
-  navigate('dashboard');
+  navigate(state.user?.role === 'KUNDE' ? 'residents' : 'dashboard');
 }
 
 function logout() {
@@ -368,6 +369,7 @@ function renderNav() {
   nav.innerHTML = '';
   for (const mod of MODULES) {
     if (mod.roles && !mod.roles.includes(state.user?.role)) continue;
+    if (state.user?.role === 'KUNDE' && !['residents', 'documentation'].includes(mod.id)) continue;
     const btn = document.createElement('button');
     btn.textContent = mod.label;
     btn.dataset.view = mod.id;
@@ -1080,18 +1082,30 @@ async function renderQmReports(container) {
 
 async function renderUsers() {
   const rows = await api('/api/users');
-  const fields = (isNew) => [
-    { name: 'name', label: 'Name', required: true },
-    { name: 'email', label: 'E-Mail', required: isNew },
-    { name: 'password', label: isNew ? 'Passwort' : 'Neues Passwort (leer = unverändert)', type: 'password', required: isNew },
-    {
-      name: 'role',
-      label: 'Rolle',
-      type: 'select',
-      options: Object.entries(ROLE_LABELS).map(([value, text]) => ({ value, label: text })),
-    },
-    { name: 'active', label: 'Aktiv', type: 'checkbox' },
-  ];
+  const fields = async (isNew) => {
+    const residents = await api('/api/residents');
+    return [
+      { name: 'name', label: 'Name', required: true },
+      { name: 'email', label: 'E-Mail', required: isNew },
+      { name: 'password', label: isNew ? 'Passwort' : 'Neues Passwort (leer = unverändert)', type: 'password', required: isNew },
+      {
+        name: 'role',
+        label: 'Rolle',
+        type: 'select',
+        options: Object.entries(ROLE_LABELS).map(([value, text]) => ({ value, label: text })),
+      },
+      {
+        name: 'resident_id',
+        label: 'Zugeordneter Bewohner/in (nur bei Rolle Kunde/Angehörige)',
+        type: 'select',
+        options: [
+          { value: '', label: '– keine Zuordnung –' },
+          ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+        ],
+      },
+      { name: 'active', label: 'Aktiv', type: 'checkbox' },
+    ];
+  };
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Benutzer &amp; Rollen</h2><button class="primary" id="btn-add">+ Neuer Benutzer</button></div>
     ${tableHTML(

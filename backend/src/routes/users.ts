@@ -9,13 +9,13 @@ export const usersRouter = Router();
 
 usersRouter.use(requireAuth);
 
-const ROLES = ['GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE'];
+const ROLES = ['GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE', 'KUNDE'];
 
 usersRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
     const users = await query(
-      'SELECT id, name, email, role, active, created_at FROM users ORDER BY name',
+      'SELECT id, name, email, role, active, resident_id, created_at FROM users ORDER BY name',
     );
     res.json(users);
   }),
@@ -33,9 +33,15 @@ usersRouter.post(
     const existing = await queryOne('SELECT id FROM users WHERE email = $1', [email]);
     if (existing) throw new HttpError(409, 'Diese E-Mail ist bereits vergeben.');
     const rows = await query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ($1, $2, $3, $4) RETURNING id, name, email, role, active`,
-      [req.body.name, email, hashPassword(String(req.body.password)), req.body.role],
+      `INSERT INTO users (name, email, password_hash, role, resident_id)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, role, active, resident_id`,
+      [
+        req.body.name,
+        email,
+        hashPassword(String(req.body.password)),
+        req.body.role,
+        req.body.resident_id ? Number(req.body.resident_id) : null,
+      ],
     );
     res.status(201).json(rows[0]);
   }),
@@ -46,7 +52,8 @@ usersRouter.patch(
   requireRole('GESCHAEFTSFUEHRUNG'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const data = pick(req.body, ['name', 'role', 'active']);
+    const data = pick(req.body, ['name', 'role', 'active', 'resident_id']);
+    if (data.role && data.role !== 'KUNDE') data.resident_id = null;
     if (data.role !== undefined && !ROLES.includes(String(data.role))) {
       throw new HttpError(400, 'Ungültige Rolle.');
     }

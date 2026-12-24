@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../auth';
+import { requireAuth, SessionUser } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
@@ -8,6 +8,15 @@ import { documentationTemplates } from '../templates';
 export const documentationRouter = Router();
 
 documentationRouter.use(requireAuth);
+
+documentationRouter.use((req, res, next) => {
+  const user = res.locals.user as SessionUser;
+  if (user.role !== 'KUNDE') return next();
+  if (req.method !== 'GET') return next(new HttpError(403, 'Keine Berechtigung.'));
+  if (!user.resident_id) return next(new HttpError(403, 'Kein Bewohner zugewiesen.'));
+  req.query.resident_id = String(user.resident_id);
+  next();
+});
 
 documentationRouter.get('/templates', (_req, res) => {
   res.json(documentationTemplates);
