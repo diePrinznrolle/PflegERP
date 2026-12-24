@@ -16,7 +16,15 @@ function serverVersion(): string {
 }
 
 function parseVersion(version: string): number[] {
-  return version.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const parts = version.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  while (parts.length < 3) parts.push(0);
+  return parts;
+}
+
+function displayVersion(version: string): string {
+  const parts = version.split('.');
+  while (parts.length > 2 && parts[parts.length - 1] === '0') parts.pop();
+  return parts.join('.');
 }
 
 function isNewer(server: string, current: string): boolean {
@@ -36,7 +44,7 @@ updatesRouter.get(
     const server = serverVersion();
     res.json({
       updateAvailable: isNewer(server, current),
-      serverVersion: server,
+      serverVersion: displayVersion(server),
       currentVersion: current,
       downloadUrl: process.env.UPDATE_URL || 'https://github.com/diePrinznrolle/PflegERP',
     });
