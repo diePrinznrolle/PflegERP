@@ -323,7 +323,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -1624,6 +1624,8 @@ async function renderAudit() {
 /* ---------- Einstellungen ---------- */
 
 function renderSettings() {
+  const roleLabel = ROLE_LABELS[state.user?.role] || '';
+  const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Einstellungen</h2></div>
     <form id="settings-form" style="max-width:420px">
@@ -1635,7 +1637,7 @@ function renderSettings() {
     </form>
     <button type="button" class="secondary" id="btn-check-updates" style="margin-top:0.5rem">Updates prüfen</button>
     <hr />
-    <p>Angemeldet als <strong>${esc(state.user?.name)}</strong> (${esc(ROLE_LABELS[state.user?.role] || '')}).</p>
+    <p>Angemeldet als <strong>${esc(state.user?.name)}</strong>${showRole ? ` (${esc(roleLabel)})` : ''}.</p>
     <p class="subtitle">Version ${esc(APP_VERSION)}</p>
     <button class="secondary" id="logout-btn-2">Abmelden</button>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
