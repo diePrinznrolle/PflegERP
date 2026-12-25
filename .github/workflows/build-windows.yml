@@ -53,16 +53,16 @@ jobs:
           $exe = Get-ChildItem "desktop/dist/*.exe" | Select-Object -First 1
           Copy-Item $exe.FullName "$staging/PflegERP-Setup.exe"
           Compress-Archive -Path "$staging/*" -DestinationPath "pflegerp-komplett.zip" -Force
-      - name: Windows-Installer-Paket erstellen
+      - name: Version ermitteln
         shell: pwsh
         run: |
           $V = [string]::Join('.', (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version.Split('.')[0..1])
-          Compress-Archive -Path "desktop/dist/*.exe" -DestinationPath "PflegERP-Windows-Installer-$V.zip" -Force
+          "V=$V" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: pflegerp-windows-installer
-          path: PflegERP-Windows-Installer-*.zip
+          name: PflegERP-Windows-Installer-${{ env.V }}
+          path: desktop/dist/*.exe
       - name: Komplett-Paket als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
@@ -91,15 +91,13 @@ jobs:
       - name: Mac-Installer bauen
         working-directory: desktop
         run: npm run pack
-      - name: Mac-Installer-Paket erstellen
-        run: |
-          V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")
-          ditto -c -k desktop/dist/*.dmg "PflegERP-Mac-Installer-$V.zip"
+      - name: Version ermitteln
+        run: echo "V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")" >> "$GITHUB_ENV"
       - name: Mac-Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: pflegerp-mac
-          path: PflegERP-Mac-Installer-*.zip
+          name: PflegERP-Mac-Installer-${{ env.V }}
+          path: desktop/dist/*.dmg
 
   build-linux:
     runs-on: ubuntu-latest
@@ -123,12 +121,10 @@ jobs:
       - name: Linux-Pakete bauen
         working-directory: desktop
         run: npm run pack
-      - name: Linux-Installer-Paket erstellen
-        run: |
-          V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")
-          zip -j "PflegERP-Linux-Installer-$V.zip" desktop/dist/*.AppImage
+      - name: Version ermitteln
+        run: echo "V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")" >> "$GITHUB_ENV"
       - name: Linux-Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: pflegerp-linux
-          path: PflegERP-Linux-Installer-*.zip
+          name: PflegERP-Linux-Installer-${{ env.V }}
+          path: desktop/dist/*.AppImage
