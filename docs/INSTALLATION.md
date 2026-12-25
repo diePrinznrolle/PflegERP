@@ -48,6 +48,10 @@ auf deinem eigenen Gerät:
 - Server-Adresse: `http://localhost:3100`
 - Admin: `admin@pflegerp.local` / `Admin123!` (Passwort später über *Benutzer & Rollen* ändern)
 
+**Updates:** Bei einer installierten Windows-Version prüft PflegERP täglich auf neue Releases.
+Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
+downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
+
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
 **Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.0.zip`) wird im Abschnitt
