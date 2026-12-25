@@ -1,11 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { displayVersion, isNewerVersion } from './version';
 
 const SERVER_PORT = Number(process.env.PFLEGERP_PORT || 3100);
 let serverProcess: ChildProcess | null = null;
+let serverShutdownToken: string | null = null;
+let serverStopRequested = false;
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -44,14 +47,17 @@ async function ensureServer(): Promise<void> {
   const dataDir = path.join(app.getPath('userData'), 'pflegerp-data');
   fs.mkdirSync(dataDir, { recursive: true });
   const logFd = fs.openSync(path.join(app.getPath('userData'), 'pflegerp-server.log'), 'a');
+  serverShutdownToken = randomUUID();
   serverProcess = spawn(process.execPath, [entry], {
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
       PFLEGERP_PORT: String(SERVER_PORT),
       PFLEGERP_DATA_DIR: dataDir,
+      PFLEGERP_SHUTDOWN_TOKEN: serverShutdownToken,
     },
     stdio: ['ignore', logFd, logFd],
+    detached: process.platform !== 'win32',
   });
   for (let i = 0; i < 90; i += 1) {
     if (await isServerUp()) return;
@@ -195,8 +201,59 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('will-quit', () => {
-  if (serverProcess) serverProcess.kill('SIGTERM');
+function forceKillServerTree(): void {
+  const pid = serverProcess?.pid;
+  if (!pid) return;
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { detached: true, stdio: 'ignore' }).unref();
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Prozess bereits beendet
+    }
+  }
+}
+
+async function shutdownServer(): Promise<void> {
+  const child = serverProcess;
+  if (!child) return;
+  if (serverShutdownToken) {
+    try {
+      await fetch(`http://127.0.0.1:${SERVER_PORT}/shutdown`, {
+        method: 'POST',
+        headers: { 'x-pflegerp-shutdown': serverShutdownToken },
+      });
+    } catch {
+      // Server nicht erreichbar – erzwungener Abbruch folgt
+    }
+  }
+  await new Promise<void>((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve();
+      return;
+    }
+    child.once('exit', () => resolve());
+    setTimeout(resolve, 8000);
+  });
+  if (child.exitCode === null && child.signalCode === null) {
+    forceKillServerTree();
+  }
+  serverProcess = null;
+  serverShutdownToken = null;
+}
+
+app.on('before-quit', (event) => {
+  if (!serverProcess || serverStopRequested) return;
+  serverStopRequested = true;
+  event.preventDefault();
+  shutdownServer().finally(() => {
+    app.quit();
+  });
 });
 
 ipcMain.handle('pflegerp:save-file', async (_event, filename: string, content: string) => {
