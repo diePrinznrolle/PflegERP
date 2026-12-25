@@ -79,7 +79,9 @@ textarea {
 /* Layout */
 #app-view {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 #sidebar {
@@ -90,6 +92,8 @@ textarea {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  height: 100vh;
+  overflow: hidden;
 }
 
 #sidebar h1 {
@@ -185,10 +189,13 @@ textarea {
   flex-direction: column;
   flex-grow: 1;
   min-width: 0;
+  height: 100vh;
+  overflow: hidden;
 }
 
 #topbar {
   position: relative;
+  flex-shrink: 0;
   padding: 0.75rem 2rem;
   background: #fff;
   border-bottom: 1px solid #e5e7eb;
@@ -231,6 +238,8 @@ textarea {
   padding: 1.5rem 2rem;
   flex-grow: 1;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .page-header {
@@ -611,6 +620,23 @@ body[data-theme='dark'] button.secondary,
 body[data-theme='dark'] .chart-box {
   background: #1c2733;
   color: #e5e7eb;
+}
+
+body[data-theme='dark'] #topbar,
+body[data-theme='dark'] #global-search,
+body[data-theme='dark'] #search-results {
+  background: #1c2733;
+  color: #e5e7eb;
+  border-color: #334155;
+}
+
+body[data-theme='dark'] #search-results button {
+  background: #1c2733;
+  color: #e5e7eb;
+}
+
+body[data-theme='dark'] #search-results button:hover {
+  background: #24303d;
 }
 
 body[data-theme='dark'] th {
