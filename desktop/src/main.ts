@@ -297,16 +297,63 @@ ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
 
 ipcMain.handle('pflegerp:check-updates', async () => checkForUpdates());
 
+function psQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+function updateInstallScript(target: string): string {
+  const archive = psQuote(target);
+  const currentExe = psQuote(process.execPath);
+  const logFile = psQuote(path.join(app.getPath('temp'), 'pflegerp-update-install.log'));
+  const programFilesX86 = '${env:ProgramFiles(x86)}';
+  return `$ErrorActionPreference = 'Stop'
+$archive = ${archive}
+$currentExe = ${currentExe}
+$logFile = ${logFile}
+try {
+  Start-Sleep -Seconds 2
+  $installerPath = $archive
+  if ($archive.ToLower().EndsWith('.zip')) {
+    $workDir = $archive + '.dir'
+    if (Test-Path $workDir) { Remove-Item -Recurse -Force $workDir }
+    Expand-Archive -LiteralPath $archive -DestinationPath $workDir -Force
+    $installer = Get-ChildItem -LiteralPath $workDir -Filter '*.exe' -Recurse | Select-Object -First 1
+    if ($null -eq $installer) { throw 'Setup-Datei im Update-Archiv nicht gefunden.' }
+    $installerPath = $installer.FullName
+  }
+  Start-Process -FilePath $installerPath -ArgumentList '/S' -Wait
+  Start-Sleep -Seconds 2
+  $candidates = @()
+  if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'PflegERP\\PflegERP.exe' }
+  if (${programFilesX86}) { $candidates += Join-Path ${programFilesX86} 'PflegERP\\PflegERP.exe' }
+  if ($env:LOCALAPPDATA) { $candidates += Join-Path $env:LOCALAPPDATA 'Programs\\PflegERP\\PflegERP.exe' }
+  $appPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($appPath -and -not (Get-Process -Name 'PflegERP' -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath $appPath
+  }
+} catch {
+  $_ | Out-File -FilePath $logFile -Append
+  if (Test-Path $currentExe -and -not (Get-Process -Name 'PflegERP' -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath $currentExe
+  }
+}
+`;
+}
+
 ipcMain.handle('pflegerp:install-update', async () => {
   const target = pendingInstallPath;
   if (!target || !fs.existsSync(target)) return { ok: false };
-  const command = target.toLowerCase().endsWith('.zip')
-    ? `Start-Sleep -Seconds 3; Expand-Archive -LiteralPath '${target}' -DestinationPath '${target}.dir' -Force; $exe = Get-ChildItem '${target}.dir' -Filter *.exe -Recurse | Select-Object -First 1; Start-Process -FilePath $exe.FullName -ArgumentList '/S'`
-    : `Start-Sleep -Seconds 3; Start-Process -FilePath '${target}' -ArgumentList '/S'`;
-  spawn('powershell', ['-NoProfile', '-WindowStyle', 'hidden', '-Command', command], {
-    detached: true,
-    stdio: 'ignore',
-  }).unref();
-  app.quit();
-  return { ok: true };
+  try {
+    const scriptPath = path.join(app.getPath('temp'), `pflegerp-install-${Date.now()}.ps1`);
+    fs.writeFileSync(scriptPath, updateInstallScript(target), 'utf8');
+    await shutdownServer();
+    spawn('powershell', ['-NoProfile', '-WindowStyle', 'hidden', '-File', scriptPath], {
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
+    app.quit();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
 });
