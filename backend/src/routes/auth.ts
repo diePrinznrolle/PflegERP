@@ -3,7 +3,7 @@ import { requireAuth } from '../auth';
 import { config } from '../config';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
-import { generateToken, verifyPassword } from '../security';
+import { generateToken, hashPassword, verifyPassword } from '../security';
 
 export const authRouter = Router();
 
@@ -14,6 +14,7 @@ interface DbUser {
   role: string;
   password_hash: string;
   active: boolean;
+  must_change_password: boolean;
 }
 
 authRouter.post(
@@ -35,7 +36,13 @@ authRouter.post(
     ]);
     res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        must_change_password: user.must_change_password,
+      },
     });
   }),
 );
@@ -45,6 +52,28 @@ authRouter.post(
   requireAuth,
   asyncHandler(async (_req, res) => {
     await query('DELETE FROM sessions WHERE token = $1', [res.locals.token]);
+    res.json({ ok: true });
+  }),
+);
+
+authRouter.post(
+  '/change-password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    required(req.body, ['current_password', 'new_password']);
+    const user = await queryOne<DbUser>('SELECT * FROM users WHERE id = $1', [res.locals.user.id]);
+    if (!user || !verifyPassword(String(req.body.current_password), user.password_hash)) {
+      throw new HttpError(400, 'Aktuelles Passwort ist falsch.');
+    }
+    const newPassword = String(req.body.new_password);
+    if (newPassword.length < 8) {
+      throw new HttpError(400, 'Neues Passwort muss mindestens 8 Zeichen haben.');
+    }
+    await query('UPDATE users SET password_hash = $1, must_change_password = FALSE WHERE id = $2', [
+      hashPassword(newPassword),
+      user.id,
+    ]);
+    await query('DELETE FROM sessions WHERE user_id = $1 AND token <> $2', [user.id, res.locals.token]);
     res.json({ ok: true });
   }),
 );

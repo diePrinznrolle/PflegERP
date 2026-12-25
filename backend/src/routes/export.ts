@@ -108,6 +108,7 @@ exportRouter.get(
 
 const DELETE_ORDER = [
   'sessions',
+  'resident_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -130,6 +131,7 @@ const DELETE_ORDER = [
 const INSERT_ORDER = [
   'residents',
   'users',
+  'resident_history',
   'attachments',
   'tasks',
   'documentation_templates',

@@ -3,6 +3,7 @@ import { requireAuth } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
+import { formatDate, htmlEsc, printLayout, tableHtml } from '../print';
 
 export const staffRouter = Router();
 
@@ -103,9 +104,51 @@ interface ShiftRow {
 
 const SHIFT_TYPE_LABELS: Record<string, string> = {
   FRUEH: 'Frühschicht',
-  SPAE: 'Spätschicht',
+  SPAET: 'Spätschicht',
   NACHT: 'Nachtschicht',
 };
+
+staffRouter.get(
+  '/shifts/print',
+  asyncHandler(async (req, res) => {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (req.query.from) {
+      params.push(String(req.query.from));
+      conditions.push(`s.shift_date >= $${params.length}`);
+    }
+    if (req.query.to) {
+      params.push(String(req.query.to));
+      conditions.push(`s.shift_date <= $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const shifts = await query(
+      `SELECT s.*, p.first_name, p.last_name
+       FROM shifts s JOIN staff p ON p.id = s.staff_id
+       ${where}
+       ORDER BY s.shift_date, s.start_time`,
+      params,
+    );
+    const rows = shifts.map((shift) => [
+      formatDate(shift.shift_date),
+      `${shift.last_name}, ${shift.first_name}`,
+      String(shift.start_time).slice(0, 5),
+      String(shift.end_time).slice(0, 5),
+      SHIFT_TYPE_LABELS[String(shift.shift_type)] ?? shift.shift_type,
+      shift.note || '–',
+    ]);
+    const period = req.query.from && req.query.to
+      ? `${formatDate(req.query.from)} – ${formatDate(req.query.to)}`
+      : 'Gesamter Dienstplan';
+    const body = `
+      <h1>Dienstplan</h1>
+      <p class="muted">${htmlEsc(period)} · Ausdruck aus PflegERP</p>
+      ${tableHtml(['Datum', 'Mitarbeiter/in', 'Von', 'Bis', 'Schicht', 'Notiz'], rows)}
+    `;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(printLayout('Dienstplan', body));
+  }),
+);
 
 function icsEscape(value: unknown): string {
   return String(value ?? '')

@@ -3,6 +3,8 @@ import { requireAuth } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
+import { logResidentHistory } from '../history';
+import { withVitalFlags } from '../vital';
 
 export const vitalSignsRouter = Router();
 
@@ -27,7 +29,7 @@ vitalSignsRouter.get(
     const rows = await query('SELECT * FROM vital_signs WHERE resident_id = $1 ORDER BY measured_at DESC, id DESC', [
       residentId,
     ]);
-    res.json(rows);
+    res.json(rows.map((row) => withVitalFlags(row)));
   }),
 );
 
@@ -44,7 +46,13 @@ vitalSignsRouter.post(
        RETURNING *`,
       keys.map((key) => data[key]),
     );
-    res.status(201).json(rows[0]);
+    await logResidentHistory(
+      Number(data.resident_id),
+      'VITAL_CREATED',
+      `Messung am ${data.measured_at ?? new Date().toISOString().slice(0, 10)} erfasst`,
+      res.locals.user,
+    );
+    res.status(201).json(withVitalFlags(rows[0]));
   }),
 );
 
@@ -52,16 +60,35 @@ vitalSignsRouter.put(
   '/:id',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const updated = await updateRow('vital_signs', id, pick(req.body, FIELDS));
-    if (!updated) throw new HttpError(404, 'Vitalwert nicht gefunden.');
-    res.json(await queryOne('SELECT * FROM vital_signs WHERE id = $1', [id]));
+    const existing = await queryOne('SELECT * FROM vital_signs WHERE id = $1', [id]);
+    if (!existing) throw new HttpError(404, 'Vitalwert nicht gefunden.');
+    const data = pick(req.body, FIELDS);
+    await updateRow('vital_signs', id, data);
+    await logResidentHistory(
+      Number(existing.resident_id),
+      'VITAL_UPDATED',
+      `Messung am ${String(existing.measured_at).slice(0, 10)} bearbeitet`,
+      res.locals.user,
+    );
+    const updatedRow = await queryOne('SELECT * FROM vital_signs WHERE id = $1', [id]);
+    if (!updatedRow) throw new HttpError(404, 'Vitalwert nicht gefunden.');
+    res.json(withVitalFlags(updatedRow));
   }),
 );
 
 vitalSignsRouter.delete(
   '/:id',
   asyncHandler(async (req, res) => {
-    await query('DELETE FROM vital_signs WHERE id = $1', [Number(req.params.id)]);
+    const id = Number(req.params.id);
+    const existing = await queryOne('SELECT * FROM vital_signs WHERE id = $1', [id]);
+    if (!existing) throw new HttpError(404, 'Vitalwert nicht gefunden.');
+    await query('DELETE FROM vital_signs WHERE id = $1', [id]);
+    await logResidentHistory(
+      Number(existing.resident_id),
+      'VITAL_DELETED',
+      `Messung am ${String(existing.measured_at).slice(0, 10)} gelöscht`,
+      res.locals.user,
+    );
     res.json({ ok: true });
   }),
 );

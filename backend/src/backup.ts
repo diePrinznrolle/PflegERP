@@ -25,6 +25,7 @@ const BACKUP_TABLES = [
   'qm_audits',
   'qm_audit_items',
   'audit_log',
+  'resident_history',
   'vital_signs',
   'absences',
 ];

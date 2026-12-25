@@ -270,6 +270,20 @@ ipcMain.handle('pflegerp:save-binary', async (_event, filename: string, base64: 
   return { saved: true, filePath };
 });
 
+ipcMain.handle('pflegerp:print-html', async (_event, filename: string, html: string) => {
+  const printWindow = new BrowserWindow({ show: false });
+  try {
+    await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    const pdf = await printWindow.webContents.printToPDF({ printBackground: true });
+    const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: filename });
+    if (canceled || !filePath) return { saved: false };
+    await fs.promises.writeFile(filePath, pdf);
+    return { saved: true, filePath };
+  } finally {
+    printWindow.destroy();
+  }
+});
+
 ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
   await shell.openExternal(url);
   return { ok: true };

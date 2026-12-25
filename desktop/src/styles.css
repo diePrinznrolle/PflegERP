@@ -370,6 +370,38 @@ td.actions button {
   background: #fee2e2;
 }
 
+.emergency-box {
+  border: 2px solid #b91c1c;
+  background: #fff5f5;
+  padding: 0.8rem 1rem;
+  margin: 0.8rem 0;
+  border-radius: 6px;
+}
+
+.emergency-box h3 {
+  margin-top: 0;
+}
+
+.emergency-box p {
+  margin: 0.25rem 0;
+}
+
+.completeness {
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  margin: 0.8rem 0;
+}
+
+.completeness.missing {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.completeness.ok {
+  background: #d1fae5;
+  color: #166534;
+}
+
 #toast {
   position: fixed;
   bottom: 1.2rem;

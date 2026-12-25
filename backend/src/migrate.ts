@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE')),
   active BOOLEAN NOT NULL DEFAULT TRUE,
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -31,7 +32,10 @@ CREATE TABLE IF NOT EXISTS residents (
   emergency_contact_phone TEXT,
   admission_date DATE,
   notes TEXT,
+  allergies TEXT,
+  emergency_notes TEXT,
   active BOOLEAN NOT NULL DEFAULT TRUE,
+  archived_at TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -163,6 +167,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS resident_history (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL,
+  user_id INTEGER,
+  user_name TEXT,
+  action TEXT NOT NULL,
+  details TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS attachments (
   id SERIAL PRIMARY KEY,
   resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
@@ -190,6 +204,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   description TEXT,
   due_date DATE,
   status TEXT NOT NULL DEFAULT 'OFFEN' CHECK (status IN ('OFFEN', 'ERLEDIGT')),
+  repeat_interval TEXT,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
@@ -211,6 +226,14 @@ CREATE INDEX IF NOT EXISTS idx_qm_measures_goal ON qm_measures(goal_id);
 CREATE INDEX IF NOT EXISTS idx_qm_audit_items_audit ON qm_audit_items(audit_id);
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS allergies TEXT;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_repeat_interval_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_repeat_interval_check CHECK (repeat_interval IS NULL OR repeat_interval IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'));
+CREATE INDEX IF NOT EXISTS idx_resident_history_resident ON resident_history(resident_id);
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE', 'KUNDE'));
 `;

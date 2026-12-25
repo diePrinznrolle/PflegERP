@@ -8,8 +8,32 @@ export const tasksRouter = Router();
 
 tasksRouter.use(requireAuth);
 
-const TASK_FIELDS = ['resident_id', 'title', 'description', 'due_date', 'status'];
+const TASK_FIELDS = ['resident_id', 'title', 'description', 'due_date', 'status', 'repeat_interval'];
 const TASK_STATUSES = ['OFFEN', 'ERLEDIGT'];
+const REPEAT_INTERVALS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
+const REPEAT_SQL_INTERVALS: Record<string, string> = {
+  DAILY: '1 day',
+  WEEKLY: '7 days',
+  MONTHLY: '1 month',
+  YEARLY: '1 year',
+};
+
+interface TaskRow {
+  id: number;
+  resident_id: number | null;
+  title: string;
+  description: string | null;
+  due_date: Date | string | null;
+  status: string;
+  created_by: number | null;
+  repeat_interval: string | null;
+}
+
+function validateRepeatInterval(value: unknown): void {
+  if (value && !REPEAT_INTERVALS.includes(String(value))) {
+    throw new HttpError(400, 'Ungültige Wiederholung.');
+  }
+}
 
 tasksRouter.get(
   '/',
@@ -40,10 +64,11 @@ tasksRouter.post(
     if (req.body.status && !TASK_STATUSES.includes(req.body.status)) {
       throw new HttpError(400, 'Ungültiger Status.');
     }
+    validateRepeatInterval(req.body.repeat_interval);
     const data = pick(req.body, TASK_FIELDS);
     data.created_by = res.locals.user.id;
     const keys = Object.keys(data);
-    const rows = await query(
+    const rows = await query<TaskRow>(
       `INSERT INTO tasks (${keys.join(', ')})
        VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})
        RETURNING *`,
@@ -59,10 +84,31 @@ tasksRouter.put(
     if (req.body.status && !TASK_STATUSES.includes(req.body.status)) {
       throw new HttpError(400, 'Ungültiger Status.');
     }
+    validateRepeatInterval(req.body.repeat_interval);
     const id = Number(req.params.id);
-    const updated = await updateRow('tasks', id, pick(req.body, TASK_FIELDS));
-    if (!updated) throw new HttpError(404, 'Aufgabe nicht gefunden.');
-    res.json(await queryOne('SELECT * FROM tasks WHERE id = $1', [id]));
+    const existing = await queryOne<TaskRow>('SELECT * FROM tasks WHERE id = $1', [id]);
+    if (!existing) throw new HttpError(404, 'Aufgabe nicht gefunden.');
+    await updateRow('tasks', id, pick(req.body, TASK_FIELDS));
+    let nextTaskCreated = false;
+    if (req.body.status === 'ERLEDIGT' && existing.status !== 'ERLEDIGT' && existing.repeat_interval) {
+      const baseDate = existing.due_date instanceof Date
+        ? existing.due_date.toISOString().slice(0, 10)
+        : String(existing.due_date ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+      const next = await queryOne<{ next_due: Date }>(
+        'SELECT (($1::date + $2::interval)::date) AS next_due',
+        [baseDate, REPEAT_SQL_INTERVALS[existing.repeat_interval]],
+      );
+      if (next) {
+        await query(
+          `INSERT INTO tasks (resident_id, title, description, due_date, status, created_by, repeat_interval)
+           VALUES ($1, $2, $3, $4, 'OFFEN', $5, $6)`,
+          [existing.resident_id, existing.title, existing.description, next.next_due, existing.created_by, existing.repeat_interval],
+        );
+        nextTaskCreated = true;
+      }
+    }
+    const updated = await queryOne<TaskRow>('SELECT * FROM tasks WHERE id = $1', [id]);
+    res.json({ ...updated, next_task_created: nextTaskCreated });
   }),
 );
 

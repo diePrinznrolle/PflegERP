@@ -52,6 +52,8 @@ const CATEGORY_LABELS = {
 
 const SHIFT_LABELS = { FRUEH: 'Früh', SPAET: 'Spät', NACHT: 'Nacht' };
 
+const REPEAT_LABELS = { DAILY: 'Täglich', WEEKLY: 'Wöchentlich', MONTHLY: 'Monatlich', YEARLY: 'Jährlich' };
+
 function esc(value) {
   return String(value ?? '').replace(
     /[&<>"']/g,
@@ -135,6 +137,23 @@ async function saveTextFile(filename, content) {
   toast('Datei heruntergeladen: ' + filename);
 }
 
+async function printHtmlFile(filename, html) {
+  if (window.pflegerp?.printHtml) {
+    const result = await window.pflegerp.printHtml(filename, html);
+    if (result?.saved) toast('PDF gespeichert: ' + result.filePath);
+    return;
+  }
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    toast('Druck ist in diesem Browser nicht möglich.');
+    return;
+  }
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
 /* ---------- Tabellen ---------- */
 
 function tableHTML(columns, rows, emptyText = 'Keine Einträge vorhanden.') {
@@ -153,7 +172,7 @@ function actionsHTML(id, { edit = true, remove = false, extra = '' } = {}) {
     ${remove ? `<button class="danger small delete" data-id="${id}">Löschen</button>` : ''}`;
 }
 
-function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
+function bindActions(rows, { onEdit, onDelete, onExtra, deleteConfirm = 'Eintrag wirklich löschen?' } = {}) {
   const content = document.querySelector('#content');
   const byId = (btn) => rows.find((row) => row.id === Number(btn.dataset.id));
   content.querySelectorAll('button.edit').forEach((btn) => {
@@ -161,7 +180,7 @@ function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
   });
   content.querySelectorAll('button.delete').forEach((btn) => {
     btn.onclick = async () => {
-      if (!confirm('Eintrag wirklich löschen?')) return;
+      if (!confirm(deleteConfirm)) return;
       try {
         await onDelete(byId(btn));
         toast('Eintrag gelöscht.');
@@ -173,7 +192,7 @@ function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
   });
   if (onExtra) {
     content.querySelectorAll('button.extra').forEach((btn) => {
-      btn.onclick = () => onExtra(byId(btn));
+      btn.onclick = () => onExtra(byId(btn), btn);
     });
   }
 }
@@ -423,9 +442,60 @@ function showLogin() {
   if (rememberInput) rememberInput.checked = localStorage.getItem('pflegerp.rememberMe') !== 'false';
 }
 
+function showPasswordChangeRequired() {
+  document.querySelector('#nav').innerHTML = '';
+  document.querySelector('#user-box').innerHTML = '';
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Passwort ändern</h2></div>
+    <p>Bei deinem ersten Login musst du ein eigenes Passwort setzen, bevor du PflegERP verwenden kannst.</p>
+    <form id="required-password-form" style="max-width:420px">
+      <label>Aktuelles Passwort<input name="current_password" type="password" required /></label>
+      <label>Neues Passwort<input name="new_password" type="password" required minlength="8" /></label>
+      <label>Neues Passwort wiederholen<input name="confirm_password" type="password" required /></label>
+      <p class="error" id="required-password-error"></p>
+      <button type="submit" class="primary">Passwort ändern</button>
+    </form>`;
+  const form = document.querySelector('#required-password-form');
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const errorEl = document.querySelector('#required-password-error');
+    errorEl.textContent = '';
+    const currentPassword = form.current_password.value;
+    const newPassword = form.new_password.value;
+    if (newPassword.length < 8) {
+      errorEl.textContent = 'Neues Passwort muss mindestens 8 Zeichen haben.';
+      return;
+    }
+    if (newPassword !== form.confirm_password.value) {
+      errorEl.textContent = 'Die neuen Passwörter stimmen nicht überein.';
+      return;
+    }
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      });
+      state.user = { ...state.user, must_change_password: false };
+      if (localStorage.getItem('pflegerp.rememberMe') === 'false') {
+        sessionStorage.setItem('pflegerp.user', JSON.stringify(state.user));
+      } else {
+        localStorage.setItem('pflegerp.user', JSON.stringify(state.user));
+      }
+      toast('Passwort geändert. Du kannst jetzt PflegERP verwenden.');
+      showApp();
+    } catch (error) {
+      errorEl.textContent = error.message;
+    }
+  };
+}
+
 function showApp() {
   document.querySelector('#login-view').classList.add('hidden');
   document.querySelector('#app-view').classList.remove('hidden');
+  if (state.user?.must_change_password) {
+    showPasswordChangeRequired();
+    return;
+  }
   renderNav();
   navigate(state.user?.role === 'KUNDE' ? 'residents' : 'dashboard');
   checkForUpdates();
@@ -660,15 +730,33 @@ const residentFields = [
   { name: 'diagnosis', label: 'Diagnose' },
   { name: 'emergency_contact_name', label: 'Notfallkontakt (Name)' },
   { name: 'emergency_contact_phone', label: 'Notfallkontakt (Telefon)' },
+  { name: 'emergency_notes', label: 'Notfallhinweise', type: 'textarea' },
+  { name: 'allergies', label: 'Allergien (oder „keine“)' },
   { name: 'admission_date', label: 'Aufnahmedatum', type: 'date' },
   { name: 'active', label: 'Aktiv', type: 'checkbox' },
   { name: 'notes', label: 'Notizen', type: 'textarea' },
 ];
 
+const HISTORY_LABELS = {
+  CREATED: 'Bewohner/in angelegt',
+  UPDATED: 'Stammdaten bearbeitet',
+  ARCHIVED: 'Archiviert',
+  UNARCHIVED: 'Wiederhergestellt',
+  DELETED: 'Endgültig gelöscht',
+  VITAL_CREATED: 'Vitalwerte erfasst',
+  VITAL_UPDATED: 'Vitalwerte bearbeitet',
+  VITAL_DELETED: 'Vitalwerte gelöscht',
+  DOCUMENTATION_CREATED: 'Dokumentation erstellt',
+  DOCUMENTATION_UPDATED: 'Dokumentation bearbeitet',
+  DOCUMENTATION_DELETED: 'Dokumentation gelöscht',
+};
+
+let residentsShowArchived = false;
+
 async function renderResidents() {
-  const rows = await api('/api/residents');
+  const rows = await api(residentsShowArchived ? '/api/residents?archived=true' : '/api/residents');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> ${state.user?.role === 'KUNDE' ? '' : '<button class="secondary" id="btn-import">CSV-Import</button>'} <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> ${state.user?.role === 'KUNDE' ? '' : '<button class="secondary" id="btn-import">CSV-Import</button>'} <button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
     ${tableHTML(
       [
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
@@ -676,8 +764,19 @@ async function renderResidents() {
         { label: 'Diagnose', render: (r) => esc(r.diagnosis || '–') },
         { label: 'Telefon', render: (r) => esc(r.phone || '–') },
         { label: 'Notfallkontakt', render: (r) => esc(r.emergency_contact_name ? `${r.emergency_contact_name} (${r.emergency_contact_phone || 'o. Tel.'})` : '–') },
-        { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
-        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: state.user?.role === 'GESCHAEFTSFUEHRUNG', extra: state.user?.role === 'KUNDE' ? '' : `<button class="secondary small extra" data-id="${r.id}">Akte</button>` }) },
+        { label: 'Status', render: (r) => (r.archived_at ? '<span class="badge cancel">Archiviert</span>' : r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
+        {
+          label: '',
+          className: 'actions',
+          render: (r) => {
+            const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
+            const archiveAction = isGF
+              ? `<button class="secondary small extra" data-id="${r.id}" data-action="${r.archived_at ? 'unarchive' : 'archive'}">${r.archived_at ? 'Wiederherstellen' : 'Archivieren'}</button>`
+              : '';
+            const detailAction = state.user?.role === 'KUNDE' ? '' : `<button class="secondary small extra" data-id="${r.id}">Akte</button>`;
+            return actionsHTML(r.id, { remove: isGF, extra: detailAction + archiveAction });
+          },
+        },
       ],
       rows,
     )}`;
@@ -688,6 +787,10 @@ async function renderResidents() {
     } catch (error) {
       toast(error.message);
     }
+  };
+  document.querySelector('#btn-archived').onclick = () => {
+    residentsShowArchived = !residentsShowArchived;
+    navigate('residents');
   };
   const importBtn = document.querySelector('#btn-import');
   if (importBtn) importBtn.onclick = () => {
@@ -721,7 +824,22 @@ async function renderResidents() {
         navigate('residents');
       }),
     onDelete: (row) => api(`/api/residents/${row.id}`, { method: 'DELETE' }),
-    onExtra: (row) => showResidentDetail(row.id),
+    onExtra: async (row, btn) => {
+      if (btn.dataset.action === 'archive') {
+        await api(`/api/residents/${row.id}/archive`, { method: 'POST' });
+        toast('Bewohner/in archiviert.');
+        navigate('residents');
+        return;
+      }
+      if (btn.dataset.action === 'unarchive') {
+        await api(`/api/residents/${row.id}/unarchive`, { method: 'POST' });
+        toast('Bewohner/in wiederhergestellt.');
+        navigate('residents');
+        return;
+      }
+      showResidentDetail(row.id);
+    },
+    deleteConfirm: 'Bewohner/in wirklich endgültig löschen? Alle zugehörigen Daten werden dabei gelöscht. Archivieren ist die bessere Option, wenn die Daten erhalten bleiben sollen.',
   });
 }
 
@@ -761,16 +879,33 @@ async function showResidentDetail(id) {
     toast('Bewohner/in nicht gefunden.');
     return;
   }
-  const [vitals, entries] = await Promise.all([
+  const [vitals, entries, history, completeness] = await Promise.all([
     api('/api/vital-signs?resident_id=' + id),
     api('/api/documentation?resident_id=' + id),
+    api(`/api/residents/${id}/history`),
+    api(`/api/residents/${id}/completeness`),
   ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header">
       <h2>${esc(resident.last_name)}, ${esc(resident.first_name)}</h2>
-      <button class="secondary" id="btn-back">← Zurück</button>
+      <div>
+        <button class="secondary" id="btn-back">← Zurück</button>
+        <button class="secondary" id="btn-print-resident">Drucken / PDF</button>
+        <button class="secondary" id="btn-export-resident">Gesamtexport</button>
+      </div>
     </div>
     <p class="subtitle">Geburtsdatum: ${esc(formatDate(resident.birth_date))}${resident.diagnosis ? ' · Diagnose: ' + esc(resident.diagnosis) : ''}</p>
+    <div class="emergency-box">
+      <h3>Notfalldaten</h3>
+      <p><strong>Notfallkontakt:</strong> ${esc(resident.emergency_contact_name || '–')}</p>
+      <p><strong>Notfalltelefon:</strong> ${esc(resident.emergency_contact_phone || '–')}</p>
+      <p><strong>Allergien:</strong> ${esc(resident.allergies || '–')}</p>
+      <p><strong>Notfallhinweise:</strong> ${esc(resident.emergency_notes || '–')}</p>
+    </div>
+    <div class="completeness ${completeness.complete ? 'ok' : 'missing'}">
+      <strong>Aktenprüfung:</strong>
+      ${completeness.complete ? 'Alle wichtigen Angaben sind vorhanden.' : 'Fehlt: ' + esc(completeness.missing.join(', '))}
+    </div>
     <h3>Vitalwerte</h3>
     <button class="primary small" id="btn-vital-add">+ Messung erfassen</button>
     <div id="vital-charts" style="margin-top:0.8rem"></div>
@@ -781,6 +916,7 @@ async function showResidentDetail(id) {
         { label: 'Puls', render: (v) => v.pulse ?? '–' },
         { label: 'Temperatur', render: (v) => (v.temperature !== null ? `${v.temperature} °C` : '–') },
         { label: 'Gewicht', render: (v) => (v.weight !== null ? `${v.weight} kg` : '–') },
+        { label: 'Hinweis', render: (v) => (v.flags?.length ? `<span class="badge cancel">${esc(v.flags.join('; '))}</span>` : '–') },
         { label: '', className: 'actions', render: (v) => actionsHTML(v.id, { edit: false, remove: true }) },
       ],
       vitals,
@@ -794,8 +930,35 @@ async function showResidentDetail(id) {
           <strong>${esc(e.title)}</strong>
           <div>${esc(e.content)}</div>
         </div>`).join('') : '<p class="subtitle">Noch keine Dokumentationseinträge.</p>'}
-    </div>`;
+    </div>
+    <h3 style="margin-top:1.5rem">Änderungshistorie</h3>
+    ${tableHTML(
+      [
+        { label: 'Zeitpunkt', render: (h) => esc(new Date(h.created_at).toLocaleString('de-DE')) },
+        { label: 'Benutzer', render: (h) => esc(h.user_name || '–') },
+        { label: 'Aktion', render: (h) => esc(label(HISTORY_LABELS, h.action)) },
+        { label: 'Details', render: (h) => esc(h.details || '–') },
+      ],
+      history,
+      'Noch keine Änderungen protokolliert.',
+    )}`;
   document.querySelector('#btn-back').onclick = () => navigate('residents');
+  document.querySelector('#btn-print-resident').onclick = async () => {
+    try {
+      const html = await fetchText(`/api/residents/${id}/print`);
+      await printHtmlFile(`Bewohnerakte_${resident.last_name}_${resident.first_name}.pdf`, html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-export-resident').onclick = async () => {
+    try {
+      const json = await fetchText(`/api/residents/${id}/export`);
+      await saveTextFile(`Bewohner_${resident.last_name}_${resident.first_name}_Export.json`, json);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-vital-add').onclick = () => vitalFieldsModal(resident.id);
   renderVitalCharts(vitals);
   document.querySelectorAll('#content button.delete').forEach((btn) => {
@@ -1049,7 +1212,7 @@ async function renderShifts() {
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
+    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
     <div class="page-header">
       <button class="secondary" id="cal-prev">«</button>
       <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
@@ -1083,6 +1246,14 @@ async function renderShifts() {
       absences,
       'Keine Abwesenheiten im Zeitraum.',
     )}`;
+  document.querySelector('#btn-print').onclick = async () => {
+    try {
+      const html = await fetchText(`/api/shifts/print?from=${from}&to=${to}`);
+      await printHtmlFile(`Dienstplan_${from}_${to}.pdf`, html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-ics').onclick = async () => {
     try {
       const ics = await fetchText('/api/shifts/calendar.ics?from=' + from + '&to=' + to);
@@ -1267,6 +1438,15 @@ async function renderTasks() {
       ],
     },
     { name: 'due_date', label: 'Fällig am', type: 'date' },
+    {
+      name: 'repeat_interval',
+      label: 'Wiederholung',
+      type: 'select',
+      options: [
+        { value: '', label: 'Keine' },
+        ...Object.entries(REPEAT_LABELS).map(([value, text]) => ({ value, label: text })),
+      ],
+    },
     { name: 'description', label: 'Beschreibung', type: 'textarea' },
     {
       name: 'status',
@@ -1282,6 +1462,7 @@ async function renderTasks() {
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
+        { label: 'Wiederholung', render: (r) => esc(label(REPEAT_LABELS, r.repeat_interval)) },
         { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERLEDIGT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
         {
           label: '',
@@ -1311,10 +1492,11 @@ async function renderTasks() {
       }),
     onDelete: (row) => api(`/api/tasks/${row.id}`, { method: 'DELETE' }),
     onExtra: async (row) => {
-      await api(`/api/tasks/${row.id}`, {
+      const result = await api(`/api/tasks/${row.id}`, {
         method: 'PUT',
         body: { status: row.status === 'ERLEDIGT' ? 'OFFEN' : 'ERLEDIGT' },
       });
+      if (result.next_task_created) toast('Aufgabe erledigt. Die nächste Wiederholung wurde angelegt.');
       navigate('tasks');
     },
   });
@@ -1951,6 +2133,13 @@ async function renderSettings() {
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong>${showRole ? ` (${esc(roleLabel)})` : ''}.</p>
     <p class="subtitle">Version ${esc(APP_VERSION)}</p>
     <button class="secondary" id="logout-btn-2">Abmelden</button>
+    <h3 style="margin-top:1.5rem">Eigenes Passwort ändern</h3>
+    <form id="password-form" style="max-width:420px">
+      <label>Aktuelles Passwort<input name="current_password" type="password" required /></label>
+      <label>Neues Passwort<input name="new_password" type="password" required minlength="8" /></label>
+      <label>Neues Passwort wiederholen<input name="confirm_password" type="password" required /></label>
+      <button type="submit" class="primary">Passwort ändern</button>
+    </form>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
     <h3>Backup &amp; Wiederherstellung</h3>
@@ -1978,6 +2167,30 @@ async function renderSettings() {
     logout();
   };
   document.querySelector('#logout-btn-2').onclick = logout;
+
+  document.querySelector('#password-form').onsubmit = async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const newPassword = form.new_password.value;
+    if (newPassword.length < 8) {
+      toast('Neues Passwort muss mindestens 8 Zeichen haben.');
+      return;
+    }
+    if (newPassword !== form.confirm_password.value) {
+      toast('Die neuen Passwörter stimmen nicht überein.');
+      return;
+    }
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: { current_password: form.current_password.value, new_password: newPassword },
+      });
+      form.reset();
+      toast('Passwort geändert.');
+    } catch (error) {
+      toast(error.message);
+    }
+  };
 
   const checkUpdatesBtn = document.querySelector('#btn-check-updates');
   if (checkUpdatesBtn) {
