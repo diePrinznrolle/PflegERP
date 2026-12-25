@@ -562,10 +562,19 @@ td.actions button {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
+.update-banner .update-version {
+  display: block;
+}
+
 .update-banner .update-actions {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 0.5rem;
-  flex-wrap: wrap;
+}
+
+.update-banner .update-actions button {
+  width: 100%;
 }
 
 .update-banner .update-progress {
