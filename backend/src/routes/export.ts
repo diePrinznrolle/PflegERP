@@ -203,6 +203,7 @@ const DELETE_ORDER = [
   'activities',
   'resident_custom_fields',
   'discharge_checklist',
+  'notes',
   'residents',
   'audit_log',
   'users',
@@ -211,6 +212,7 @@ const DELETE_ORDER = [
 const INSERT_ORDER = [
   'residents',
   'users',
+  'notes',
   'resident_history',
   'attachments',
   'tasks',

@@ -20,7 +20,9 @@ function applyTheme(theme) {
   localStorage.setItem('pflegerp.theme', theme);
 }
 
-document.body.dataset.theme = localStorage.getItem('pflegerp.theme') || 'light';
+const savedTheme = localStorage.getItem('pflegerp.theme');
+document.body.dataset.theme =
+  savedTheme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 
 const ROLE_LABELS = {
   GESCHAEFTSFUEHRUNG: 'Geschäftsführung',
@@ -158,12 +160,40 @@ async function printHtmlFile(filename, html) {
 
 function tableHTML(columns, rows, emptyText = 'Keine Einträge vorhanden.') {
   if (!rows.length) return `<p>${esc(emptyText)}</p>`;
-  const head = columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
+  const head = columns
+    .map((c, index) => `<th${c.label ? ` data-sort-index="${index}" style="cursor:pointer"` : ''}>${esc(c.label)}</th>`)
+    .join('');
   const body = rows
     .map((row) => `<tr>${columns.map((c) => `<td${c.className ? ` class="${c.className}"` : ''}>${c.render(row)}</td>`).join('')}</tr>`)
     .join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
+
+function tableSortValue(text) {
+  const value = text.trim();
+  const date = value.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+  if (date) return `${date[3]}-${date[2]}-${date[1]}`;
+  return value.toLowerCase();
+}
+
+document.addEventListener('click', (event) => {
+  const header = event.target.closest('th[data-sort-index]');
+  if (!header) return;
+  const table = header.closest('table');
+  const index = Number(header.dataset.sortIndex);
+  const direction = header.dataset.direction === 'asc' ? 'desc' : 'asc';
+  table.querySelectorAll('th').forEach((cell) => delete cell.dataset.direction);
+  header.dataset.direction = direction;
+  const body = table.tBodies[0];
+  const rows = [...body.rows];
+  rows.sort((a, b) => {
+    const left = tableSortValue(a.cells[index]?.textContent || '');
+    const right = tableSortValue(b.cells[index]?.textContent || '');
+    const result = left.localeCompare(right, 'de', { numeric: true });
+    return direction === 'asc' ? result : -result;
+  });
+  rows.forEach((row) => body.appendChild(row));
+});
 
 function actionsHTML(id, { edit = true, remove = false, extra = '' } = {}) {
   return `
@@ -489,6 +519,56 @@ function showPasswordChangeRequired() {
   };
 }
 
+function passwordStrength(password) {
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+  return ['sehr schwach', 'schwach', 'mittel', 'gut', 'stark'][Math.min(score, 4)];
+}
+
+document.addEventListener('input', (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.name !== 'new_password') return;
+  const form = input.closest('form');
+  let strength = form.querySelector('.password-strength');
+  if (!strength) {
+    strength = document.createElement('div');
+    strength.className = 'password-strength subtitle';
+    input.after(strength);
+  }
+  strength.textContent = input.value ? `Passwort-Stärke: ${passwordStrength(input.value)}` : '';
+});
+
+const APP_CHANGELOG = [
+  'Notfalldaten und Aktenprüfung in der Bewohnerakte',
+  'Auffällige Vitalwerte werden markiert',
+  'Eigenes Passwort ändern und Passwort-Zwang beim ersten Login',
+  'Gesamtexport, Archivieren und Änderungshistorie pro Bewohner',
+  'Druckansicht und PDF für Bewohnerakte und Dienstplan',
+  'Wiederkehrende Aufgaben und Aufgaben-Zuweisung',
+  'Globale Suche, Belegungsplan und Essensplan',
+  'Aufnahme- und Austritts-Checklisten',
+  'Interne Nachrichten und persönlicher Notizblock',
+  'Berichte mit Diagrammen, Mahnungen und Wochenbericht',
+];
+
+function showWhatsNewIfNeeded() {
+  if (localStorage.getItem('pflegerp.seenVersion') === APP_VERSION) return;
+  localStorage.setItem('pflegerp.seenVersion', APP_VERSION);
+  const modal = document.querySelector('#modal');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>Was ist neu in PflegERP ${esc(APP_VERSION)}?</h2>
+      <ul>${APP_CHANGELOG.map((entry) => `<li>${esc(entry)}</li>`).join('')}</ul>
+      <div class="form-actions"><button type="button" class="primary" id="modal-cancel">Verstanden</button></div>
+    </div>`;
+  modal.classList.add('visible');
+  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+}
+
 function showApp() {
   document.querySelector('#login-view').classList.add('hidden');
   document.querySelector('#app-view').classList.remove('hidden');
@@ -499,6 +579,7 @@ function showApp() {
   renderNav();
   navigate(state.user?.role === 'KUNDE' ? 'residents' : 'dashboard');
   checkForUpdates();
+  showWhatsNewIfNeeded();
 }
 
 function logout() {
@@ -518,6 +599,7 @@ function logout() {
 const MODULES = [
   { id: 'dashboard', label: 'Dashboard', render: renderDashboard },
   { id: 'messages', label: 'Nachrichten', render: renderMessages },
+  { id: 'notes', label: 'Notizblock', render: renderNotes },
   { id: 'residents', label: 'Bewohnerakte', render: renderResidents },
   { id: 'occupancy', label: 'Belegungsplan', render: renderOccupancy },
   { id: 'meals', label: 'Essensplan', render: renderMeals },
@@ -542,11 +624,11 @@ const MODULES = [
 let currentView = 'dashboard';
 
 const NAV_CATEGORIES = [
-  { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications', 'messages'] },
+  { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications', 'messages', 'notes'] },
   { id: 'care', label: 'Bewohner & Pflege', modules: ['residents', 'occupancy', 'meals', 'visitors', 'activities', 'documentation', 'templates', 'attachments'] },
   { id: 'staff', label: 'Personal & Planung', modules: ['staff', 'shifts'] },
   { id: 'management', label: 'Verwaltung & Finanzen', modules: ['invoices', 'reports', 'assets'] },
-  { id: 'quality', label: 'Qualität & System', modules: ['qm', 'audit', 'users'] },
+  { id: 'quality', label: 'Qualität & System', modules: ['qm', 'users', 'audit'] },
 ];
 
 function isModuleVisible(mod) {
@@ -555,23 +637,22 @@ function isModuleVisible(mod) {
   return true;
 }
 
+let expandedCategoryId = null;
+let expandedCategoryInitialized = false;
+
 function getExpandedCategories() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('pflegerp.navExpanded') || 'null');
-    if (saved && typeof saved === 'object') return saved;
-  } catch {
-    // Kein gespeicherter Zustand
+  if (!expandedCategoryInitialized) {
+    const cat = NAV_CATEGORIES.find((category) => category.modules.includes(currentView));
+    expandedCategoryId = cat ? cat.id : null;
+    expandedCategoryInitialized = true;
   }
-  const initial = {};
-  const cat = NAV_CATEGORIES.find((c) => c.modules.includes(currentView));
-  if (cat) initial[cat.id] = true;
-  return initial;
+  return expandedCategoryId ? { [expandedCategoryId]: true } : {};
 }
 
 function toggleCategory(id) {
   const expanded = getExpandedCategories();
-  expanded[id] = !expanded[id];
-  localStorage.setItem('pflegerp.navExpanded', JSON.stringify(expanded));
+  expandedCategoryId = expanded[id] ? null : id;
+  expandedCategoryInitialized = true;
   renderNav();
 }
 
@@ -640,13 +721,10 @@ function renderNav() {
 
 async function navigate(view) {
   currentView = view;
-  const cat = NAV_CATEGORIES.find((c) => c.modules.includes(view));
+  const cat = NAV_CATEGORIES.find((category) => category.modules.includes(view));
   if (cat) {
-    const expanded = getExpandedCategories();
-    if (!expanded[cat.id]) {
-      expanded[cat.id] = true;
-      localStorage.setItem('pflegerp.navExpanded', JSON.stringify(expanded));
-    }
+    expandedCategoryId = cat.id;
+    expandedCategoryInitialized = true;
   }
   renderNav();
   const mod = MODULES.find((m) => m.id === view);
@@ -698,7 +776,7 @@ document.querySelector('#login-form').onsubmit = async (event) => {
 /* ---------- Dashboard ---------- */
 
 async function renderDashboard() {
-  const d = await api('/api/dashboard');
+  const [d, birthdays] = await Promise.all([api('/api/dashboard'), api('/api/dashboard/birthdays')]);
   const card = (labelText, value) =>
     `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
   const statusCard = (labelText, count) =>
@@ -715,6 +793,16 @@ async function renderDashboard() {
       ${statusCard('Fällige Aufgaben', d.openTasks?.count ?? 0)}
       ${statusCard('Überfällige Rechnungen', d.overdueInvoices?.count ?? 0)}
     </div>
+    <h3>Geburtstage &amp; Jubiläen (nächste 30 Tage)</h3>
+    ${tableHTML(
+      [
+        { label: 'Art', render: (row) => esc(row.type) },
+        { label: 'Name', render: (row) => esc(row.name) },
+        { label: 'In', render: (row) => esc(row.days === 0 ? 'heute' : `in ${row.days} Tagen`) },
+      ],
+      birthdays,
+      'Keine anstehenden Geburtstage oder Jubiläen.',
+    )}
     <h3>Letzte Dokumentation</h3>
     ${tableHTML(
       [
@@ -1445,6 +1533,23 @@ async function renderMessages() {
       { label: 'Empfänger', render: (row) => esc(row.recipient_name || '–') },
       { label: 'Betreff', render: (row) => esc(row.subject) },
       { label: 'Nachricht', render: (row) => esc(row.body) },
+    ],
+  });
+}
+
+async function renderNotes() {
+  return renderCrudModule({
+    title: 'Persönlicher Notizblock',
+    view: 'notes',
+    endpoint: '/api/notes',
+    fields: [
+      { name: 'title', label: 'Titel', required: true },
+      { name: 'content', label: 'Notiz', type: 'textarea', required: true },
+    ],
+    columns: [
+      { label: 'Titel', render: (row) => esc(row.title) },
+      { label: 'Notiz', render: (row) => esc(row.content) },
+      { label: 'Geändert', render: (row) => esc(new Date(row.updated_at).toLocaleString('de-DE')) },
     ],
   });
 }
@@ -2688,27 +2793,21 @@ async function renderSettings() {
   const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Einstellungen</h2></div>
-    <form id="settings-form" style="max-width:420px">
-      <label>Server-Adresse (Backend)
-        <input name="serverUrl" type="text" value="${esc(state.serverUrl)}" required />
-      </label>
-      <p class="subtitle">Beispiel: http://localhost:3100 oder https://pflegerp.example.de</p>
-      <button type="submit" class="primary">Speichern</button>
-    </form>
-    <button type="button" class="secondary" id="btn-check-updates" style="margin-top:0.5rem">Updates prüfen</button>
-    <hr />
+    <h3>Konto</h3>
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong>${showRole ? ` (${esc(roleLabel)})` : ''}.</p>
-    <p class="subtitle">Version ${esc(APP_VERSION)}</p>
-    <button class="secondary" id="logout-btn-2">Abmelden</button>
-    <h3 style="margin-top:1.5rem">Eigenes Passwort ändern</h3>
+    <h3>Eigenes Passwort ändern</h3>
     <form id="password-form" style="max-width:420px">
       <label>Aktuelles Passwort<input name="current_password" type="password" required /></label>
       <label>Neues Passwort<input name="new_password" type="password" required minlength="8" /></label>
       <label>Neues Passwort wiederholen<input name="confirm_password" type="password" required /></label>
       <button type="submit" class="primary">Passwort ändern</button>
     </form>
+    <h3 style="margin-top:1.5rem">Aktualisierungen</h3>
+    <p class="subtitle">Version ${esc(APP_VERSION)}</p>
+    <button type="button" class="secondary" id="btn-check-updates">Updates prüfen</button>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
+    <h3>Datensicherung</h3>
     <h3>Backup-Ordner</h3>
     <form id="backup-dir-form" style="max-width:520px">
       <label>Ordnerpfad<input name="backup_dir" type="text" value="${esc(backupDir.backup_dir)}" required /></label>
@@ -2731,16 +2830,6 @@ async function renderSettings() {
       backups,
       'Noch keine automatischen Backups.',
     )}` : ''}`;
-  document.querySelector('#settings-form').onsubmit = (event) => {
-    event.preventDefault();
-    const serverUrl = event.target.serverUrl.value.trim().replace(/\/+$/, '');
-    state.serverUrl = serverUrl;
-    localStorage.setItem('pflegerp.serverUrl', serverUrl);
-    toast('Server-Adresse gespeichert. Bitte erneut anmelden.');
-    logout();
-  };
-  document.querySelector('#logout-btn-2').onclick = logout;
-
   document.querySelector('#password-form').onsubmit = async (event) => {
     event.preventDefault();
     const form = event.target;

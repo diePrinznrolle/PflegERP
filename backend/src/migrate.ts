@@ -300,6 +300,15 @@ CREATE TABLE IF NOT EXISTS discharge_checklist (
   UNIQUE (resident_id, item)
 );
 
+CREATE TABLE IF NOT EXISTS notes (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS email_log (
   id SERIAL PRIMARY KEY,
   kind TEXT NOT NULL,

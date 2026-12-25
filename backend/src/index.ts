@@ -34,6 +34,7 @@ import {
   messagesRouter,
   visitorsRouter,
 } from './routes/extras';
+import { notesRouter } from './routes/notes';
 import { startAutoBackup } from './backup';
 
 const app = express();
@@ -115,6 +116,7 @@ app.use('/api/activities', activitiesRouter);
 app.use('/api/messages', messagesRouter);
 app.use('/api/custom-fields', customFieldsRouter);
 app.use('/api/discharge', dischargeRouter);
+app.use('/api/notes', notesRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
