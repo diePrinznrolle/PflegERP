@@ -449,16 +449,79 @@ const MODULES = [
 
 let currentView = 'dashboard';
 
+const NAV_CATEGORIES = [
+  { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications'] },
+  { id: 'care', label: 'Bewohner & Pflege', modules: ['residents', 'documentation', 'templates', 'attachments'] },
+  { id: 'staff', label: 'Personal & Planung', modules: ['staff', 'shifts'] },
+  { id: 'management', label: 'Verwaltung & Finanzen', modules: ['invoices', 'reports'] },
+  { id: 'quality', label: 'Qualität & System', modules: ['qm', 'audit', 'users'] },
+];
+
+function isModuleVisible(mod) {
+  if (mod.roles && !mod.roles.includes(state.user?.role)) return false;
+  if (state.user?.role === 'KUNDE' && !['residents', 'documentation'].includes(mod.id)) return false;
+  return true;
+}
+
+function getExpandedCategories() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('pflegerp.navExpanded') || 'null');
+    if (saved && typeof saved === 'object') return saved;
+  } catch {
+    // Kein gespeicherter Zustand
+  }
+  const initial = {};
+  const cat = NAV_CATEGORIES.find((c) => c.modules.includes(currentView));
+  if (cat) initial[cat.id] = true;
+  return initial;
+}
+
+function toggleCategory(id) {
+  const expanded = getExpandedCategories();
+  expanded[id] = !expanded[id];
+  localStorage.setItem('pflegerp.navExpanded', JSON.stringify(expanded));
+  renderNav();
+}
+
 function renderNav() {
   const nav = document.querySelector('#nav');
   nav.innerHTML = '';
-  for (const mod of MODULES) {
-    if (mod.roles && !mod.roles.includes(state.user?.role)) continue;
-    if (state.user?.role === 'KUNDE' && !['residents', 'documentation'].includes(mod.id)) continue;
+  const expanded = getExpandedCategories();
+  for (const cat of NAV_CATEGORIES) {
+    const mods = cat.modules
+      .map((id) => MODULES.find((m) => m.id === id))
+      .filter((m) => m && isModuleVisible(m));
+    if (mods.length === 0) continue;
+    const header = document.createElement('button');
+    header.type = 'button';
+    header.className = 'nav-category';
+    header.innerHTML = `<span class="nav-arrow">${expanded[cat.id] ? '▼' : '▶'}</span><span>${esc(cat.label)}</span>`;
+    header.onclick = () => toggleCategory(cat.id);
+    nav.appendChild(header);
+    const list = document.createElement('div');
+    list.className = 'nav-category-items';
+    if (!expanded[cat.id]) list.classList.add('hidden');
+    for (const mod of mods) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nav-subitem';
+      btn.textContent = mod.label;
+      btn.dataset.view = mod.id;
+      if (currentView === mod.id) btn.classList.add('active');
+      btn.onclick = () => navigate(mod.id);
+      list.appendChild(btn);
+    }
+    nav.appendChild(list);
+  }
+  const settingsMod = MODULES.find((m) => m.id === 'settings');
+  if (settingsMod && isModuleVisible(settingsMod)) {
     const btn = document.createElement('button');
-    btn.textContent = mod.label;
-    btn.dataset.view = mod.id;
-    btn.onclick = () => navigate(mod.id);
+    btn.type = 'button';
+    btn.className = 'nav-settings';
+    btn.textContent = '⚙ Einstellungen';
+    btn.dataset.view = 'settings';
+    if (currentView === 'settings') btn.classList.add('active');
+    btn.onclick = () => navigate('settings');
     nav.appendChild(btn);
   }
   const roleLabel = ROLE_LABELS[state.user?.role] || state.user?.role;
@@ -473,9 +536,15 @@ function renderNav() {
 
 async function navigate(view) {
   currentView = view;
-  document.querySelectorAll('#nav button').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.view === view);
-  });
+  const cat = NAV_CATEGORIES.find((c) => c.modules.includes(view));
+  if (cat) {
+    const expanded = getExpandedCategories();
+    if (!expanded[cat.id]) {
+      expanded[cat.id] = true;
+      localStorage.setItem('pflegerp.navExpanded', JSON.stringify(expanded));
+    }
+  }
+  renderNav();
   const mod = MODULES.find((m) => m.id === view);
   try {
     await mod.render();

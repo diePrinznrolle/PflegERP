@@ -121,6 +121,47 @@ textarea {
   color: #fff;
 }
 
+#nav button.nav-category {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #8fa3b8;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.45rem 0.7rem;
+  margin-top: 0.35rem;
+}
+
+#nav button.nav-category:hover {
+  background: rgba(39, 76, 109, 0.5);
+  color: #fff;
+}
+
+#nav .nav-arrow {
+  font-size: 0.6rem;
+  width: 0.8rem;
+}
+
+#nav .nav-category-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+#nav button.nav-subitem {
+  padding-left: 1.9rem;
+  font-size: 0.92rem;
+}
+
+#nav button.nav-settings {
+  margin-top: 0.5rem;
+  border-top: 1px solid #274c6d;
+  border-radius: 0;
+  padding-top: 0.7rem;
+}
+
 #user-box {
   font-size: 0.85rem;
   color: #b8c7d9;
