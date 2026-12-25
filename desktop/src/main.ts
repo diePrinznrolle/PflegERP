@@ -63,6 +63,8 @@ async function ensureServer(): Promise<void> {
 const RELEASES_URL = 'https://api.github.com/repos/diePrinznrolle/PflegERP/releases?per_page=5';
 const UPDATE_HEADERS = { 'User-Agent': 'PflegERP-UpdateChecker', Accept: 'application/vnd.github+json' };
 let pendingInstallPath: string | null = null;
+let updateCheckRunning = false;
+const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 interface ReleaseInfo {
   tag: string;
@@ -133,6 +135,8 @@ async function downloadUpdate(url: string, target: string, onProgress: (percent:
 }
 
 async function checkForUpdates(): Promise<{ updateAvailable: boolean; version?: string; error?: string }> {
+  if (updateCheckRunning) return { updateAvailable: false };
+  updateCheckRunning = true;
   try {
     const release = await fetchLatestRelease();
     if (!release || !isNewerVersion(release.tag, app.getVersion())) {
@@ -160,6 +164,8 @@ async function checkForUpdates(): Promise<{ updateAvailable: boolean; version?: 
   } catch (error) {
     sendUpdateState({ status: 'error', message: (error as Error).message });
     return { updateAvailable: false, error: (error as Error).message };
+  } finally {
+    updateCheckRunning = false;
   }
 }
 
@@ -176,6 +182,9 @@ app.whenReady().then(async () => {
   }
   createWindow();
   checkForUpdates();
+  setInterval(() => {
+    checkForUpdates();
+  }, UPDATE_CHECK_INTERVAL_MS);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
