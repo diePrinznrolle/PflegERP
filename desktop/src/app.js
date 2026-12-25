@@ -383,7 +383,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '1.4';
+const APP_VERSION = '2.0';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
