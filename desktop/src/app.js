@@ -529,7 +529,7 @@ function renderNav() {
   document.querySelector('#user-box').innerHTML = `
     <div><strong>${esc(state.user?.name)}</strong></div>
     ${showRole ? `<div>${esc(roleLabel)}</div>` : ''}
-    <div class="version-corner">Version ${esc(APP_VERSION)} (Beta)</div>
+    <div class="version-corner">Version ${esc(APP_VERSION)}</div>
     <button class="secondary small" id="logout-btn" style="margin-top:0.5rem">Abmelden</button>`;
   document.querySelector('#logout-btn').onclick = logout;
 }
@@ -1636,7 +1636,7 @@ function renderSettings() {
     <button type="button" class="secondary" id="btn-check-updates" style="margin-top:0.5rem">Updates prüfen</button>
     <hr />
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong> (${esc(ROLE_LABELS[state.user?.role] || '')}).</p>
-    <p class="subtitle">Version ${esc(APP_VERSION)} (Beta)</p>
+    <p class="subtitle">Version ${esc(APP_VERSION)}</p>
     <button class="secondary" id="logout-btn-2">Abmelden</button>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
