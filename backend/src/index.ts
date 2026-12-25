@@ -57,6 +57,18 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'pflegerp-backend' });
 });
 
+app.post('/shutdown', (req, res) => {
+  const token = process.env.PFLEGERP_SHUTDOWN_TOKEN;
+  if (!token || req.headers['x-pflegerp-shutdown'] !== token) {
+    res.sendStatus(403);
+    return;
+  }
+  res.json({ ok: true });
+  setTimeout(() => {
+    (process as any).emit('pflegerp:shutdown');
+  }, 100);
+});
+
 const desktopSrc = path.resolve(__dirname, '../../desktop/src');
 app.use('/app', express.static(desktopSrc));
 

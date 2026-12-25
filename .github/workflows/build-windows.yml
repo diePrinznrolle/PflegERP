@@ -50,8 +50,6 @@ jobs:
               Copy-Item -Path $file -Destination $dest -Force
             }
           }
-          $exe = Get-ChildItem "desktop/dist/*.exe" | Select-Object -First 1
-          Copy-Item $exe.FullName "$staging/PflegERP-Setup.exe"
           Compress-Archive -Path "$staging/*" -DestinationPath "pflegerp-komplett.zip" -Force
       - name: Version ermitteln
         shell: pwsh

@@ -164,11 +164,13 @@ textarea {
   font-size: 0.92rem;
 }
 
-#nav button.nav-settings {
-  margin-top: 0.5rem;
+#nav .nav-separator {
   border-top: 1px solid #274c6d;
-  border-radius: 0;
-  padding-top: 0.7rem;
+  margin: 0.5rem 0.7rem;
+}
+
+#nav button.nav-settings {
+  margin-top: 0;
 }
 
 #user-box {

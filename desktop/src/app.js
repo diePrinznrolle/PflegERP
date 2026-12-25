@@ -323,7 +323,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -515,6 +515,9 @@ function renderNav() {
   }
   const settingsMod = MODULES.find((m) => m.id === 'settings');
   if (settingsMod && isModuleVisible(settingsMod)) {
+    const separator = document.createElement('div');
+    separator.className = 'nav-separator';
+    nav.appendChild(separator);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'nav-settings';

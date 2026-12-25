@@ -135,6 +135,7 @@ async function main() {
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
+    process.on('pflegerp:shutdown', shutdown);
 
     require('./dist/index.js');
     console.log(`PflegERP-Server läuft auf http://localhost:${API_PORT}`);
