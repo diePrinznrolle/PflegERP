@@ -14,13 +14,13 @@ brauchst du **kein Terminal** – ein Doppelklick genügt:
 1. Lade das Repository als ZIP von GitHub herunter und entpacke es.
 2. **Windows:** Doppelklick auf `start-windows.bat`.
    **macOS/Linux:** `./start-mac-linux.sh` im Terminal.
-3. Das Skript startet jetzt **automatisch beides**:
-   - den **Server** inklusive Datenbank (eigenes Fenster, offen lassen)
-   - die **Desktop-Anwendung** (PflegERP-Fenster)
-   Beim ersten Start werden nötige Abhängigkeiten installiert (Internetverbindung nötig).
+3. **Windows:** Das Skript installiert beim ersten Start nötige Abhängigkeiten und kompiliert die App
+   (Internetverbindung nötig). Danach startet es die Desktop-Anwendung – **es bleibt nur das
+   Programmfenster geöffnet**. Der Server inklusive Datenbank läuft unsichtbar im Hintergrund und wird
+   automatisch beendet, wenn du die App schließt. Es sind keine Terminalfenster mehr nötig.
 4. In der Desktop-App als Server-Adresse `http://localhost:3100` eintragen und mit
    `admin@pflegerp.local` / `Admin123!` anmelden (Passwort später über *Benutzer & Rollen* ändern).
-5. Zum Beenden die Desktop-App schließen und im Server-Fenster **Strg+C** drücken.
+5. Zum Beenden einfach die Desktop-App schließen.
 
 Die Datenbankdaten liegen im Ordner `backend/data/` und bleiben bei jedem Start erhalten.
 

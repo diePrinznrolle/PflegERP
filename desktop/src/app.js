@@ -1586,14 +1586,14 @@ async function renderUsers() {
       rows,
     )}`;
   document.querySelector('#btn-add').onclick = () =>
-    formModal('Neuer Benutzer', fields(true), { active: true, role: 'PFLEGE' }, async (data) => {
+    formModal('Neuer Benutzer', () => fields(true), { active: true, role: 'PFLEGE' }, async (data) => {
       await api('/api/users', { method: 'POST', body: data });
       toast('Benutzer angelegt.');
       navigate('users');
     });
   bindActions(rows, {
     onEdit: (row) =>
-      formModal('Benutzer bearbeiten', fields(false), row, async (data) => {
+      formModal('Benutzer bearbeiten', () => fields(false), row, async (data) => {
         if (!data.password) delete data.password;
         if (!data.email) delete data.email;
         await api(`/api/users/${row.id}`, { method: 'PATCH', body: data });
