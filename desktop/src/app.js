@@ -546,7 +546,7 @@ function renderNav() {
   const themeBtn = document.createElement('button');
   themeBtn.type = 'button';
   themeBtn.className = 'nav-settings';
-  themeBtn.textContent = document.body.dataset.theme === 'dark' ? '☀️ Hellmodus' : '🌙 Dunkelmodus';
+  themeBtn.textContent = document.body.dataset.theme === 'dark' ? 'Hellmodus ⇄' : 'Dunkelmodus ⇄';
   themeBtn.onclick = () => {
     applyTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
     renderNav();
