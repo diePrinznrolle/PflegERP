@@ -1,11 +1,12 @@
 #!/bin/sh
-# PflegERP - kompletter Start (Server + Desktop-Anwendung)
-cd "$(dirname "$0")/backend" || exit 1
-node start.js &
-SERVER_PID=$!
-cd ../desktop || exit 1
+# PflegERP - Start (Desktop-Anwendung)
+# Die App startet den Server selbst unsichtbar im Hintergrund
+# und beendet ihn beim Schliessen. Es bleibt nur das Programmfenster.
+cd "$(dirname "$0")/desktop" || exit 1
 if [ ! -d node_modules ]; then
   npm install --no-audit --no-fund
 fi
+if [ ! -d ../backend/node_modules ]; then
+  (cd ../backend && npm install --no-audit --no-fund)
+fi
 npm start
-kill $SERVER_PID 2>/dev/null
