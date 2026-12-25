@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { displayVersion, isNewerVersion } from './version';
 
 const SERVER_PORT = Number(process.env.PFLEGERP_PORT || 3100);
 let serverProcess: ChildProcess | null = null;
@@ -59,6 +60,100 @@ async function ensureServer(): Promise<void> {
   throw new Error('Der Server startet nicht. Details siehe pflegerp-server.log.');
 }
 
+const RELEASES_URL = 'https://api.github.com/repos/diePrinznrolle/PflegERP/releases?per_page=5';
+const UPDATE_HEADERS = { 'User-Agent': 'PflegERP-UpdateChecker', Accept: 'application/vnd.github+json' };
+let pendingInstallPath: string | null = null;
+
+interface ReleaseInfo {
+  tag: string;
+  exeUrl: string | null;
+  releaseUrl: string;
+}
+
+function sendUpdateState(payload: Record<string, unknown>): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    win.webContents.send('pflegerp:update-state', payload);
+  }
+}
+
+function isInstalledVariant(): boolean {
+  if (process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_DIR) return false;
+  return /\\(Program Files|Programs)\\/i.test(process.execPath);
+}
+
+function updateFilePath(tag: string): string {
+  const safeTag = tag.replace(/^v/i, '').replace(/[^0-9.]/g, '');
+  return path.join(app.getPath('temp'), `pflegerp-update-${safeTag}.exe`);
+}
+
+async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
+  const res = await fetch(RELEASES_URL, { headers: UPDATE_HEADERS });
+  if (!res.ok) throw new Error(`Update-Server antwortet mit Status ${res.status}.`);
+  const releases = (await res.json()) as Array<{
+    draft: boolean;
+    tag_name: string;
+    html_url: string;
+    assets: Array<{ name: string; browser_download_url: string }>;
+  }>;
+  const release = releases.find((entry) => !entry.draft);
+  if (!release) return null;
+  const exe = release.assets.find((asset) => asset.name.endsWith('.exe'));
+  return { tag: release.tag_name, exeUrl: exe?.browser_download_url ?? null, releaseUrl: release.html_url };
+}
+
+async function downloadUpdate(url: string, target: string, onProgress: (percent: number) => void): Promise<void> {
+  const res = await fetch(url, { headers: UPDATE_HEADERS });
+  if (!res.ok || !res.body) throw new Error('Update-Download fehlgeschlagen.');
+  const total = Number(res.headers.get('content-length') || 0);
+  const file = fs.createWriteStream(target);
+  const reader = res.body.getReader();
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.length;
+    file.write(Buffer.from(value));
+    if (total > 0) onProgress(Math.min(99, Math.round((received / total) * 100)));
+  }
+  file.end();
+  await new Promise<void>((resolve, reject) => {
+    file.on('finish', () => resolve());
+    file.on('error', reject);
+  });
+  onProgress(100);
+}
+
+async function checkForUpdates(): Promise<{ updateAvailable: boolean; version?: string; error?: string }> {
+  try {
+    const release = await fetchLatestRelease();
+    if (!release || !isNewerVersion(release.tag, app.getVersion())) {
+      sendUpdateState({ status: 'up-to-date' });
+      return { updateAvailable: false };
+    }
+    const version = displayVersion(release.tag);
+    if (!isInstalledVariant() || !release.exeUrl) {
+      sendUpdateState({ status: 'available', version, downloadUrl: release.releaseUrl });
+      return { updateAvailable: true, version };
+    }
+    const target = updateFilePath(release.tag);
+    if (fs.existsSync(target)) {
+      pendingInstallPath = target;
+      sendUpdateState({ status: 'downloaded', version });
+      return { updateAvailable: true, version };
+    }
+    sendUpdateState({ status: 'downloading', version, percent: 0 });
+    await downloadUpdate(release.exeUrl, target, (percent) => {
+      sendUpdateState({ status: 'downloading', version, percent });
+    });
+    pendingInstallPath = target;
+    sendUpdateState({ status: 'downloaded', version });
+    return { updateAvailable: true, version };
+  } catch (error) {
+    sendUpdateState({ status: 'error', message: (error as Error).message });
+    return { updateAvailable: false, error: (error as Error).message };
+  }
+}
+
 app.whenReady().then(async () => {
   try {
     await ensureServer();
@@ -71,6 +166,7 @@ app.whenReady().then(async () => {
     return;
   }
   createWindow();
+  checkForUpdates();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -101,5 +197,19 @@ ipcMain.handle('pflegerp:save-binary', async (_event, filename: string, base64: 
 
 ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
   await shell.openExternal(url);
+  return { ok: true };
+});
+
+ipcMain.handle('pflegerp:check-updates', async () => checkForUpdates());
+
+ipcMain.handle('pflegerp:install-update', async () => {
+  const target = pendingInstallPath;
+  if (!target || !fs.existsSync(target)) return { ok: false };
+  const command = `Start-Sleep -Seconds 3; Start-Process -FilePath '${target}' -ArgumentList '/S'`;
+  spawn('powershell', ['-NoProfile', '-WindowStyle', 'hidden', '-Command', command], {
+    detached: true,
+    stdio: 'ignore',
+  }).unref();
+  app.quit();
   return { ok: true };
 });
