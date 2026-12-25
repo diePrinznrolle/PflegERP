@@ -6,19 +6,18 @@ Backend-Server und PostgreSQL-Datenbank.
 ## Downloads (fertige Versionen)
 
 Fertige Versionen stehen auf der [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases)
-zum Einzel-Download bereit – beide Dateien pro Version:
+zum Einzel-Download bereit – pro Version **eine komplette ZIP und drei Installer**:
 
 - **pflegerp-komplett.zip** – Komplettpaket (Windows): entpacken und `start-windows.bat` doppelklicken.
   Server und App starten automatisch, kein Installer nötig. In der ZIP ist auch die Setup.exe enthalten.
-- **PflegERP Setup.exe** – Installer (Windows): Setup.exe ausführen und das Programm installieren.
+- **PflegERP Setup 1.0.0.exe** – Installer (Windows): Setup.exe ausführen und das Programm installieren.
   Der Server startet und stoppt automatisch mit der App; Updates lädt die App im Hintergrund herunter.
-- **PflegERP-1.0.0-arm64.dmg** – macOS (Apple Silicon M1 und neuer): DMG öffnen und PflegERP
-  in den Programme-Ordner ziehen. Beim ersten Start rechtsklick → „Öffnen" (App ist nicht zertifiziert).
-- **pflegerp-linux AppImage / deb** – Linux (64-Bit): AppImage direkt ausführen
-  oder das deb-Paket über die Paketverwaltung installieren.
+- **PflegERP Setup 1.0.0.dmg** – Installer (Mac, Apple Silicon M1 und neuer): DMG öffnen und PflegERP
+  in den Programme-Ordner ziehen. Beim ersten Start Rechtsklick → „Öffnen" (App ist nicht zertifiziert).
+- **PflegERP Setup 1.0.0.AppImage** – Installer (Linux, 64-Bit): Datei direkt ausführen.
 
 Der automatische Hintergrund-Update-Download ist derzeit für die Windows-Installation aktiv;
-auf macOS und Linux erscheint stattdessen der Hinweis mit Download-Link.
+auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.
 
 ## Module
 

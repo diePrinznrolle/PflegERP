@@ -20,6 +20,7 @@
   "build": {
     "appId": "de.pflegerp.desktop",
     "productName": "PflegERP",
+    "artifactName": "${productName} Setup ${version}.${ext}",
     "files": [
       "dist/**/*",
       "src/**/*",
@@ -45,8 +46,7 @@
     ],
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
+        "AppImage"
       ]
     },
     "win": {
