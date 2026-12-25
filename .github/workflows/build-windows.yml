@@ -1,4 +1,4 @@
-name: Windows-Installer bauen
+name: Installer bauen (Windows, macOS, Linux)
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,3 +63,61 @@ jobs:
         with:
           name: pflegerp-komplett
           path: pflegerp-komplett.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backend-Abhaengigkeiten installieren
+        working-directory: backend
+        run: npm install
+      - name: Backend kompilieren
+        working-directory: backend
+        run: npm run build
+      - name: Backend-Dev-Abhaengigkeiten entfernen
+        working-directory: backend
+        run: npm prune --omit=dev
+      - name: Desktop-Abhaengigkeiten installieren
+        working-directory: desktop
+        run: npm install
+      - name: macOS-Installer bauen
+        working-directory: desktop
+        run: npm run pack
+      - name: macOS-Installer als Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: pflegerp-macos
+          path: desktop/dist/*.dmg
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backend-Abhaengigkeiten installieren
+        working-directory: backend
+        run: npm install
+      - name: Backend kompilieren
+        working-directory: backend
+        run: npm run build
+      - name: Backend-Dev-Abhaengigkeiten entfernen
+        working-directory: backend
+        run: npm prune --omit=dev
+      - name: Desktop-Abhaengigkeiten installieren
+        working-directory: desktop
+        run: npm install
+      - name: Linux-Pakete bauen
+        working-directory: desktop
+        run: npm run pack
+      - name: Linux-Pakete als Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: pflegerp-linux
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
