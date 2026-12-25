@@ -323,7 +323,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '1.0';
+const APP_VERSION = '1.1';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -495,7 +495,7 @@ function renderNav() {
     const header = document.createElement('button');
     header.type = 'button';
     header.className = 'nav-category';
-    header.innerHTML = `<span class="nav-arrow">${expanded[cat.id] ? '▼' : '▶'}</span><span>${esc(cat.label)}</span>`;
+    header.innerHTML = `<span class="nav-category-label">${esc(cat.label)}</span><span class="nav-arrow">${expanded[cat.id] ? '▼' : '▶'}</span>`;
     header.onclick = () => toggleCategory(cat.id);
     nav.appendChild(header);
     const list = document.createElement('div');
