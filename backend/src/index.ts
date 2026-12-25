@@ -26,6 +26,14 @@ import { bedsRouter } from './routes/beds';
 import { mealsRouter } from './routes/meals';
 import { admissionRouter } from './routes/admission';
 import { searchRouter } from './routes/search';
+import {
+  activitiesRouter,
+  assetsRouter,
+  customFieldsRouter,
+  dischargeRouter,
+  messagesRouter,
+  visitorsRouter,
+} from './routes/extras';
 import { startAutoBackup } from './backup';
 
 const app = express();
@@ -101,6 +109,12 @@ app.use('/api/beds', bedsRouter);
 app.use('/api/meals', mealsRouter);
 app.use('/api/admission', admissionRouter);
 app.use('/api/search', searchRouter);
+app.use('/api/assets', assetsRouter);
+app.use('/api/visitors', visitorsRouter);
+app.use('/api/activities', activitiesRouter);
+app.use('/api/messages', messagesRouter);
+app.use('/api/custom-fields', customFieldsRouter);
+app.use('/api/discharge', dischargeRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

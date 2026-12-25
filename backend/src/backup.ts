@@ -36,6 +36,12 @@ const BACKUP_TABLES = [
   'beds',
   'meal_orders',
   'admission_checklist',
+  'messages',
+  'assets',
+  'visitors',
+  'activities',
+  'resident_custom_fields',
+  'discharge_checklist',
 ];
 
 const DATE_COLUMNS: Record<string, string[]> = {

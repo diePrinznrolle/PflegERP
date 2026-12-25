@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS staff (
   phone TEXT,
   email TEXT,
   hire_date DATE,
+  vacation_days INTEGER NOT NULL DEFAULT 30,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
@@ -242,6 +243,63 @@ CREATE TABLE IF NOT EXISTS admission_checklist (
   UNIQUE (resident_id, item)
 );
 
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY,
+  sender_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  recipient_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS assets (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'SONSTIGES',
+  assigned_to_staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS visitors (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  visitor_name TEXT NOT NULL,
+  visit_date DATE NOT NULL,
+  purpose TEXT,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS activities (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  activity_date DATE NOT NULL,
+  start_time TIME,
+  end_time TIME,
+  location TEXT,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS resident_custom_fields (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  value TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, label)
+);
+
+CREATE TABLE IF NOT EXISTS discharge_checklist (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, item)
+);
+
 CREATE TABLE IF NOT EXISTS email_log (
   id SERIAL PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -263,6 +321,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS allergies TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS vacation_days INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_repeat_interval_check;

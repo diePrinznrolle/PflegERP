@@ -94,6 +94,11 @@ residentsRouter.post(
   asyncHandler(async (req, res) => {
     required(req.body, ['first_name', 'last_name']);
     const data = pick(req.body, FIELDS);
+    const existing = await queryOne(
+      `SELECT id FROM residents WHERE first_name = $1 AND last_name = $2
+       AND birth_date IS NOT DISTINCT FROM $3`,
+      [data.first_name, data.last_name, data.birth_date ?? null],
+    );
     const keys = Object.keys(data);
     const rows = await query(
       `INSERT INTO residents (${keys.join(', ')})
@@ -107,7 +112,10 @@ residentsRouter.post(
       `${rows[0].last_name}, ${rows[0].first_name} angelegt`,
       res.locals.user,
     );
-    res.status(201).json(rows[0]);
+    res.status(201).json({
+      ...rows[0],
+      ...(existing ? { warning: `Möglicher Duplikat: ${data.first_name} ${data.last_name} existiert bereits.` } : {}),
+    });
   }),
 );
 

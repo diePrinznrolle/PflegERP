@@ -17,10 +17,22 @@ const STAFF_FIELDS = [
   'phone',
   'email',
   'hire_date',
+  'vacation_days',
   'active',
 ];
 
 const SHIFT_FIELDS = ['staff_id', 'shift_date', 'start_time', 'end_time', 'shift_type', 'note'];
+
+function dayString(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+function daysInclusive(start: string, end: string): number {
+  const startMs = new Date(`${start}T00:00:00Z`).getTime();
+  const endMs = new Date(`${end}T00:00:00Z`).getTime();
+  return Math.max(0, Math.round((endMs - startMs) / 86400000) + 1);
+}
 
 staffRouter.get(
   '/staff',
@@ -31,8 +43,32 @@ staffRouter.get(
       params.push(`%${String(req.query.q)}%`);
       where = `WHERE first_name ILIKE $1 OR last_name ILIKE $1`;
     }
-    const staff = await query(`SELECT * FROM staff ${where} ORDER BY last_name, first_name`, params);
-    res.json(staff);
+    const staff = await query<Record<string, any>>(`SELECT * FROM staff ${where} ORDER BY last_name, first_name`, params);
+    const year = new Date().getFullYear();
+    const yearStart = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+    const absences = await query<Record<string, any>>(
+      `SELECT staff_id, start_date, end_date FROM absences
+       WHERE type = 'URLAUB' AND start_date <= $1 AND end_date >= $2`,
+      [yearEnd, yearStart],
+    );
+    const usedByStaff: Record<number, number> = {};
+    for (const absence of absences) {
+      const start = dayString(absence.start_date) < yearStart ? yearStart : dayString(absence.start_date);
+      const end = dayString(absence.end_date) > yearEnd ? yearEnd : dayString(absence.end_date);
+      if (start > end) continue;
+      usedByStaff[Number(absence.staff_id)] = (usedByStaff[Number(absence.staff_id)] || 0) + daysInclusive(start, end);
+    }
+    res.json(
+      staff.map((row) => {
+        const used = usedByStaff[Number(row.id)] || 0;
+        return {
+          ...row,
+          used_vacation_days: used,
+          vacation_balance: Number(row.vacation_days ?? 30) - used,
+        };
+      }),
+    );
   }),
 );
 
