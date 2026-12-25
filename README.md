@@ -3,6 +3,16 @@
 ERP-System für Pflege- und Gesundheitseinrichtungen. Desktop-Anwendung mit zentralem
 Backend-Server und PostgreSQL-Datenbank.
 
+## Downloads (fertige Versionen)
+
+Fertige Versionen stehen auf der [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases)
+zum Einzel-Download bereit – beide Dateien pro Version:
+
+- **pflegerp-komplett.zip** – Komplettpaket: entpacken und `start-windows.bat` doppelklicken.
+  Server und App starten automatisch, kein Installer nötig. In der ZIP ist auch die Setup.exe enthalten.
+- **PflegERP Setup.exe** – Installer: Setup.exe ausführen und das Programm installieren.
+  Der Server startet und stoppt automatisch mit der App; Updates lädt die App im Hintergrund herunter.
+
 ## Module
 
 - **Dashboard** – Kennzahlen auf einen Blick

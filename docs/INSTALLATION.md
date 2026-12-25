@@ -1,5 +1,8 @@
 # Installationsanleitung PflegERP
 
+Fertige Versionen gibt es als **ZIP oder Installer** auf der
+[Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) zum Einzel-Download.
+
 ## Schnellstart ohne PostgreSQL-Installation (lokale Nutzung auf deinem PC)
 
 Wenn du PflegERP lokal auf deinem PC nutzen möchtest und nur **Node.js 22+** installiert hast,
