@@ -2,7 +2,8 @@
 
 Fertige Versionen gibt es als **Komplett-ZIP oder Installer für Windows, Mac und Linux** auf der
 [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) zum Einzel-Download
-(`PflegERP-Windows-Installer.zip`, `PflegERP-Mac-Installer.zip`, `PflegERP-Linux-Installer.zip`).
+(`PflegERP-Windows-Installer-1.0.zip`, `PflegERP-Mac-Installer-1.0.zip`, `PflegERP-Linux-Installer-1.0.zip` –
+die Version steht jeweils im Dateinamen).
 Die Mac-Version ist für Apple Silicon (M1 und neuer) gebaut.
 
 ## Schnellstart ohne PostgreSQL-Installation (lokale Nutzung auf deinem PC)

@@ -100,7 +100,7 @@ async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
   const release = releases.find((entry) => !entry.draft);
   if (!release) return null;
   const installer =
-    release.assets.find((asset) => /windows-installer\.zip$/i.test(asset.name)) ??
+    release.assets.find((asset) => /windows-installer.*\.zip$/i.test(asset.name)) ??
     release.assets.find((asset) => asset.name.endsWith('.exe'));
   return {
     tag: release.tag_name,

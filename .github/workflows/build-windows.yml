@@ -55,12 +55,14 @@ jobs:
           Compress-Archive -Path "$staging/*" -DestinationPath "pflegerp-komplett.zip" -Force
       - name: Windows-Installer-Paket erstellen
         shell: pwsh
-        run: Compress-Archive -Path "desktop/dist/*.exe" -DestinationPath "PflegERP-Windows-Installer.zip" -Force
+        run: |
+          $V = [string]::Join('.', (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version.Split('.')[0..1])
+          Compress-Archive -Path "desktop/dist/*.exe" -DestinationPath "PflegERP-Windows-Installer-$V.zip" -Force
       - name: Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
           name: pflegerp-windows-installer
-          path: PflegERP-Windows-Installer.zip
+          path: PflegERP-Windows-Installer-*.zip
       - name: Komplett-Paket als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
@@ -90,12 +92,14 @@ jobs:
         working-directory: desktop
         run: npm run pack
       - name: Mac-Installer-Paket erstellen
-        run: ditto -c -k "desktop/dist/PflegERP Setup 1.0.0.dmg" "PflegERP-Mac-Installer.zip"
+        run: |
+          V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")
+          ditto -c -k desktop/dist/*.dmg "PflegERP-Mac-Installer-$V.zip"
       - name: Mac-Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
           name: pflegerp-mac
-          path: PflegERP-Mac-Installer.zip
+          path: PflegERP-Mac-Installer-*.zip
 
   build-linux:
     runs-on: ubuntu-latest
@@ -120,9 +124,11 @@ jobs:
         working-directory: desktop
         run: npm run pack
       - name: Linux-Installer-Paket erstellen
-        run: zip -j "PflegERP-Linux-Installer.zip" "desktop/dist/PflegERP Setup 1.0.0.AppImage"
+        run: |
+          V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")
+          zip -j "PflegERP-Linux-Installer-$V.zip" desktop/dist/*.AppImage
       - name: Linux-Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
           name: pflegerp-linux
-          path: PflegERP-Linux-Installer.zip
+          path: PflegERP-Linux-Installer-*.zip
