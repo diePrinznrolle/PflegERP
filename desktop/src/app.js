@@ -429,12 +429,14 @@ function renderUpdateBanner(update) {
   }
   const version = esc(update.version || '');
   if (update.status === 'downloading') {
-    banner.innerHTML = `<strong>Update (Version ${version}) wird im Hintergrund heruntergeladen …</strong>
+    banner.innerHTML = `<strong>Update wird im Hintergrund heruntergeladen …</strong>
+      <div class="update-version">(Version ${version})</div>
       <div class="update-progress">${esc(String(update.percent ?? 0))}%</div>`;
     return;
   }
   if (update.status === 'downloaded') {
-    banner.innerHTML = `<strong>Update (Version ${version}) ist fertig heruntergeladen.</strong>
+    banner.innerHTML = `<strong>Update ist fertig heruntergeladen.</strong>
+      <div class="update-version">(Version ${version})</div>
       <div>Bitte starte das Programm neu, um das Update zu installieren.</div>
       <div class="update-actions">
         <button class="primary small" id="update-restart">Neu starten &amp; installieren</button>
@@ -444,7 +446,8 @@ function renderUpdateBanner(update) {
     banner.querySelector('#update-later').onclick = () => banner.remove();
     return;
   }
-  banner.innerHTML = `<strong>Update verfügbar (Version ${version}):</strong>
+  banner.innerHTML = `<strong>Update verfügbar</strong>
+    <div class="update-version">(Version ${version})</div>
     <div class="update-actions">
       <button class="primary small" id="update-download">Update herunterladen</button>
       <button class="secondary small" id="update-later">Später</button>
