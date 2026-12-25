@@ -11,7 +11,7 @@ Die Mac-Version ist für Apple Silicon (M1 und neuer) gebaut.
 Wenn du PflegERP lokal auf deinem PC nutzen möchtest und nur **Node.js 22+** installiert hast,
 brauchst du **kein Terminal** – ein Doppelklick genügt:
 
-1. Lade das Repository als ZIP von GitHub herunter und entpacke es.
+1. Lade das Komplett-Paket von der [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) herunter und entpacke es **einmal**.
 2. **Windows:** Doppelklick auf `start-windows.bat`.
    **macOS/Linux:** `./start-mac-linux.sh` im Terminal.
 3. Das Skript installiert beim ersten Start nötige Abhängigkeiten und kompiliert die App
@@ -24,17 +24,34 @@ brauchst du **kein Terminal** – ein Doppelklick genügt:
 
 Die Datenbankdaten liegen im Ordner `backend/data/` und bleiben bei jedem Start erhalten.
 
-### Windows-Installer (Setup) erstellen
+### Programm mit Installer auf deinem Gerät installieren
 
-Ein fertiges Setup-Programm (`setup.exe`) kann auf einem **Windows-PC** gebaut werden:
+Die fertigen Installer für dein Betriebssystem stehen auf der
+[Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) bereit. So installierst du PflegERP
+auf deinem eigenen Gerät:
 
-```bash
-cd desktop
-npm install
-npm run pack
-```
+**Windows**
+1. `PflegERP-Windows-Installer-1.4.zip` herunterladen und entpacken.
+2. `PflegERP Setup 1.4.0.exe` ausführen und den Installationsassistenten durchlaufen lassen.
+3. Die App startet den Server automatisch im Hintergrund; beim Schließen wird er beendet.
 
-Das Ergebnis liegt als `PflegERP Setup ...exe` im Ordner `desktop/dist/`.
+**Mac (Apple Silicon M1 und neuer)**
+1. `PflegERP-Mac-Installer-1.4.zip` herunterladen und entpacken.
+2. Die DMG-Datei öffnen und PflegERP in den Programme-Ordner ziehen.
+3. Beim ersten Start Rechtsklick → „Öffnen" (die App ist nicht zertifiziert).
+
+**Linux (64-Bit)**
+1. `PflegERP-Linux-Installer-1.4.zip` herunterladen und entpacken.
+2. Die AppImage-Datei direkt ausführen.
+
+**Anmeldung nach der Installation**
+- Server-Adresse: `http://localhost:3100`
+- Admin: `admin@pflegerp.local` / `Admin123!` (Passwort später über *Benutzer & Rollen* ändern)
+
+**Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
+
+**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-1.4.zip`) wird im Abschnitt
+„Schnellstart" oben beschrieben.
 
 ## Vollinstallation (Server im Netzwerk / Cloud)
 
