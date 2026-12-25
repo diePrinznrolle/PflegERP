@@ -1,32 +1,26 @@
 @echo off
 rem ============================================================
-rem PflegERP - kompletter Start (Server + Desktop-Anwendung)
-rem Doppelklick genuegt, kein Terminal noetig.
+rem PflegERP - Start (Desktop-Anwendung)
+rem Die App startet den Server selbst unsichtbar im Hintergrund.
+rem Nach dem Start bleibt nur das Programmfenster geoeffnet.
 rem ============================================================
-cd /d "%~dp0backend"
-start "PflegERP Server" cmd /k node start.js
-
-rem Auf Server warten (max. ca. 2 Minuten)
-set "i=0"
-:waitserver
-curl -s http://localhost:3100/health >nul 2>&1
-if not errorlevel 1 goto serverready
-set /a i+=1
-if %i% geq 40 (
-  echo Server antwortet noch nicht. Du kannst den Login trotzdem versuchen.
-  goto serverready
-)
-timeout /t 3 >nul
-goto waitserver
-:serverready
-
 cd /d "%~dp0desktop"
+
+rem Einmalige Einrichtung der Abhaengigkeiten (nur wenn noch nicht vorhanden)
 if not exist node_modules (
   echo Einmalige Einrichtung der Desktop-App ^(dauert einen Moment^)...
   call npm install --no-audit --no-fund
 )
-call npm start
-rem Desktop-App geschlossen -> lokalen Server ebenfalls beenden
-taskkill /F /T /FI "WINDOWTITLE eq PflegERP Server" >nul 2>&1
-echo PflegERP wurde beendet.
-pause
+if not exist ..\backend\node_modules (
+  echo Einmalige Einrichtung des Servers ^(dauert einen Moment^)...
+  pushd ..\backend
+  call npm install --no-audit --no-fund
+  popd
+)
+
+rem TypeScript kompilieren (kurz, danach wird das Fenster geschlossen)
+call npm run build
+
+rem Desktop-App als GUI-Programm starten - ohne zusaetzliches Terminalfenster.
+rem Die App startet den Server selbst im Hintergrund und beendet ihn beim Schliessen.
+start "" "%~dp0desktop\node_modules\electron\dist\electron.exe" "%~dp0desktop"
