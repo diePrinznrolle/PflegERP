@@ -8,7 +8,7 @@ export const tasksRouter = Router();
 
 tasksRouter.use(requireAuth);
 
-const TASK_FIELDS = ['resident_id', 'title', 'description', 'due_date', 'status', 'repeat_interval'];
+const TASK_FIELDS = ['resident_id', 'title', 'description', 'due_date', 'status', 'repeat_interval', 'assigned_to'];
 const TASK_STATUSES = ['OFFEN', 'ERLEDIGT'];
 const REPEAT_INTERVALS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
 const REPEAT_SQL_INTERVALS: Record<string, string> = {
@@ -27,6 +27,7 @@ interface TaskRow {
   status: string;
   created_by: number | null;
   repeat_interval: string | null;
+  assigned_to: number | null;
 }
 
 function validateRepeatInterval(value: unknown): void {
@@ -45,10 +46,12 @@ tasksRouter.get(
       where = 'WHERE t.status = $1';
     }
     const tasks = await query(
-      `SELECT t.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name, u.name AS creator_name
+      `SELECT t.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+              u.name AS creator_name, a.name AS assignee_name
        FROM tasks t
        LEFT JOIN residents r ON r.id = t.resident_id
        LEFT JOIN users u ON u.id = t.created_by
+       LEFT JOIN users a ON a.id = t.assigned_to
        ${where}
        ORDER BY t.due_date NULLS LAST, t.id DESC`,
       params,
@@ -100,9 +103,9 @@ tasksRouter.put(
       );
       if (next) {
         await query(
-          `INSERT INTO tasks (resident_id, title, description, due_date, status, created_by, repeat_interval)
-           VALUES ($1, $2, $3, $4, 'OFFEN', $5, $6)`,
-          [existing.resident_id, existing.title, existing.description, next.next_due, existing.created_by, existing.repeat_interval],
+          `INSERT INTO tasks (resident_id, title, description, due_date, status, created_by, repeat_interval, assigned_to)
+           VALUES ($1, $2, $3, $4, 'OFFEN', $5, $6, $7)`,
+          [existing.resident_id, existing.title, existing.description, next.next_due, existing.created_by, existing.repeat_interval, existing.assigned_to],
         );
         nextTaskCreated = true;
       }

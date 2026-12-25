@@ -11,6 +11,11 @@ absencesRouter.use(requireAuth);
 const FIELDS = ['staff_id', 'type', 'start_date', 'end_date', 'note'];
 const TYPES = ['URLAUB', 'KRANK', 'FORTBILDUNG', 'SONSTIGES'];
 
+function day(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
 function validate(body: Record<string, unknown>): void {
   required(body, ['staff_id', 'type', 'start_date', 'end_date']);
   if (!TYPES.includes(String(body.type))) throw new HttpError(400, 'Ungültige Abwesenheitsart.');
@@ -45,6 +50,39 @@ absencesRouter.get(
       params,
     );
     res.json(rows);
+  }),
+);
+
+absencesRouter.get(
+  '/:id/substitutions',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const absence = await queryOne('SELECT * FROM absences WHERE id = $1', [id]);
+    if (!absence) throw new HttpError(404, 'Abwesenheit nicht gefunden.');
+    const periodStart = day(absence.start_date);
+    const periodEnd = day(absence.end_date);
+    const [absentShifts, candidates, allAbsences, allShifts] = await Promise.all([
+      query('SELECT shift_date FROM shifts WHERE staff_id = $1 AND shift_date >= $2 AND shift_date <= $3', [
+        absence.staff_id,
+        periodStart,
+        periodEnd,
+      ]),
+      query('SELECT id, first_name, last_name, position FROM staff WHERE active = TRUE AND id <> $1', [absence.staff_id]),
+      query('SELECT staff_id, start_date, end_date FROM absences'),
+      query('SELECT staff_id, shift_date FROM shifts'),
+    ]);
+    const absentDates = new Set(absentShifts.map((shift) => day(shift.shift_date)));
+    const suggestions = candidates.filter((candidate) => {
+      const isAbsent = allAbsences.some(
+        (entry) =>
+          entry.staff_id === candidate.id && day(entry.start_date) <= periodEnd && day(entry.end_date) >= periodStart,
+      );
+      if (isAbsent) return false;
+      return !allShifts.some(
+        (shift) => shift.staff_id === candidate.id && absentDates.has(day(shift.shift_date)),
+      );
+    });
+    res.json(suggestions);
   }),
 );
 

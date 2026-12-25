@@ -180,6 +180,53 @@ textarea {
   padding-top: 0.8rem;
 }
 
+#main {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+#topbar {
+  position: relative;
+  padding: 0.75rem 2rem;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+#global-search {
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  font: inherit;
+}
+
+#search-results {
+  position: absolute;
+  top: 100%;
+  left: 2rem;
+  right: 2rem;
+  z-index: 15;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+#search-results button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.8rem;
+  border: none;
+  background: #fff;
+}
+
+#search-results button:hover {
+  background: #eef2f6;
+}
+
 #content {
   padding: 1.5rem 2rem;
   flex-grow: 1;
@@ -400,6 +447,37 @@ td.actions button {
 .completeness.ok {
   background: #d1fae5;
   color: #166534;
+}
+
+.bed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.room-box {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.8rem;
+}
+
+.bed-card {
+  border-radius: 6px;
+  padding: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.bed-card.free {
+  background: #d1fae5;
+}
+
+.bed-card.occupied {
+  background: #fee2e2;
+}
+
+.bed-card button {
+  margin-top: 0.4rem;
+  margin-right: 0.3rem;
 }
 
 #toast {

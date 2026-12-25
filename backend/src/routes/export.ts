@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PoolClient } from 'pg';
 import { requireAuth, requireRole } from '../auth';
-import { BACKUP_DIR, createBackupData, listBackups } from '../backup';
+import { createBackupData, getBackupDir, listBackups } from '../backup';
+import { setSetting } from '../settings';
 import { pool, query } from '../db';
 import { asyncHandler, HttpError } from '../http';
 
@@ -100,9 +101,31 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const name = String(req.params.name);
     if (!/^pflegerp-backup-[\d-]+\.json$/.test(name)) throw new HttpError(400, 'Ungültiger Dateiname.');
-    const filePath = path.join(BACKUP_DIR, name);
+    const filePath = path.join(await getBackupDir(), name);
     if (!fs.existsSync(filePath)) throw new HttpError(404, 'Backup nicht gefunden.');
     res.download(filePath, name);
+  }),
+);
+
+exportRouter.get(
+  '/settings/backup-dir',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (_req, res) => {
+    res.json({ backup_dir: await getBackupDir() });
+  }),
+);
+
+exportRouter.put(
+  '/settings/backup-dir',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (req, res) => {
+    const dir = String(req.body?.backup_dir ?? '').trim();
+    if (!dir) throw new HttpError(400, 'Bitte einen Ordner angeben.');
+    fs.mkdirSync(dir, { recursive: true });
+    await setSetting('backup_dir', dir);
+    res.json({ backup_dir: dir });
   }),
 );
 
@@ -123,6 +146,9 @@ const DELETE_ORDER = [
   'absences',
   'staff',
   'vital_signs',
+  'meal_orders',
+  'admission_checklist',
+  'beds',
   'residents',
   'audit_log',
   'users',
@@ -147,6 +173,9 @@ const INSERT_ORDER = [
   'audit_log',
   'vital_signs',
   'absences',
+  'beds',
+  'meal_orders',
+  'admission_checklist',
 ];
 
 async function restoreBackup(data: Record<string, unknown[]>): Promise<void> {

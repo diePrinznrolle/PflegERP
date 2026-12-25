@@ -33,7 +33,7 @@ export async function requireAuth(
       throw new HttpError(403, 'Bitte zuerst das Passwort ändern.');
     }
     if (user.role === 'KUNDE') {
-      const allowed = ['/api/auth/', '/api/residents', '/api/documentation'];
+      const allowed = ['/api/auth/', '/api/residents', '/api/documentation', '/api/search'];
       if (!allowed.some((prefix) => req.originalUrl.startsWith(prefix))) {
         throw new HttpError(403, 'Keine Berechtigung für diesen Bereich.');
       }

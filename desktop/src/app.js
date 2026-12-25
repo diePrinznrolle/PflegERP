@@ -518,6 +518,8 @@ function logout() {
 const MODULES = [
   { id: 'dashboard', label: 'Dashboard', render: renderDashboard },
   { id: 'residents', label: 'Bewohnerakte', render: renderResidents },
+  { id: 'occupancy', label: 'Belegungsplan', render: renderOccupancy },
+  { id: 'meals', label: 'Essensplan', render: renderMeals },
   { id: 'staff', label: 'Personal', render: renderStaff },
   { id: 'shifts', label: 'Dienstplan', render: renderShifts },
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
@@ -537,7 +539,7 @@ let currentView = 'dashboard';
 
 const NAV_CATEGORIES = [
   { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications'] },
-  { id: 'care', label: 'Bewohner & Pflege', modules: ['residents', 'documentation', 'templates', 'attachments'] },
+  { id: 'care', label: 'Bewohner & Pflege', modules: ['residents', 'occupancy', 'meals', 'documentation', 'templates', 'attachments'] },
   { id: 'staff', label: 'Personal & Planung', modules: ['staff', 'shifts'] },
   { id: 'management', label: 'Verwaltung & Finanzen', modules: ['invoices', 'reports'] },
   { id: 'quality', label: 'Qualität & System', modules: ['qm', 'audit', 'users'] },
@@ -695,6 +697,8 @@ async function renderDashboard() {
   const d = await api('/api/dashboard');
   const card = (labelText, value) =>
     `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
+  const statusCard = (labelText, count) =>
+    `<div class="card"><div class="value"><span class="badge ${count ? 'cancel' : 'done'}">${esc(count)}</span></div><div class="label">${esc(labelText)}</div></div>`;
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Dashboard</h2></div>
     <div class="cards">
@@ -704,6 +708,8 @@ async function renderDashboard() {
       ${card('Offene Rechnungen', d.openInvoices.count)}
       ${card('Offener Rechnungsbetrag', euro(d.openInvoices.amount_open))}
       ${card('Offene QM-Ziele', d.openGoals.count)}
+      ${statusCard('Fällige Aufgaben', d.openTasks?.count ?? 0)}
+      ${statusCard('Überfällige Rechnungen', d.overdueInvoices?.count ?? 0)}
     </div>
     <h3>Letzte Dokumentation</h3>
     ${tableHTML(
@@ -879,11 +885,12 @@ async function showResidentDetail(id) {
     toast('Bewohner/in nicht gefunden.');
     return;
   }
-  const [vitals, entries, history, completeness] = await Promise.all([
+  const [vitals, entries, history, completeness, admission] = await Promise.all([
     api('/api/vital-signs?resident_id=' + id),
     api('/api/documentation?resident_id=' + id),
     api(`/api/residents/${id}/history`),
     api(`/api/residents/${id}/completeness`),
+    state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/admission/${id}`),
   ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header">
@@ -906,6 +913,10 @@ async function showResidentDetail(id) {
       <strong>Aktenprüfung:</strong>
       ${completeness.complete ? 'Alle wichtigen Angaben sind vorhanden.' : 'Fehlt: ' + esc(completeness.missing.join(', '))}
     </div>
+    ${state.user?.role === 'KUNDE' ? '' : `<h3>Aufnahme-Checkliste</h3>
+    <div id="admission-checklist">
+      ${admission.map((item) => `<label class="checkbox-label"><input type="checkbox" class="admission-item" data-item="${esc(item.item)}" ${item.done ? 'checked' : ''} /> ${esc(item.item)}</label>`).join('')}
+    </div>`}
     <h3>Vitalwerte</h3>
     <button class="primary small" id="btn-vital-add">+ Messung erfassen</button>
     <div id="vital-charts" style="margin-top:0.8rem"></div>
@@ -959,6 +970,20 @@ async function showResidentDetail(id) {
       toast(error.message);
     }
   };
+  document.querySelectorAll('.admission-item').forEach((input) => {
+    input.onchange = async () => {
+      const items = [...document.querySelectorAll('.admission-item')].map((checkbox) => ({
+        item: checkbox.dataset.item,
+        done: checkbox.checked,
+      }));
+      try {
+        await api(`/api/admission/${id}`, { method: 'PUT', body: { items } });
+        toast('Aufnahme-Checkliste gespeichert.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
   document.querySelector('#btn-vital-add').onclick = () => vitalFieldsModal(resident.id);
   renderVitalCharts(vitals);
   document.querySelectorAll('#content button.delete').forEach((btn) => {
@@ -1059,6 +1084,117 @@ function vitalFieldsModal(residentId) {
 }
 
 const ABSENCE_LABELS = { URLAUB: 'Urlaub', KRANK: 'Krankheit', FORTBILDUNG: 'Fortbildung', SONSTIGES: 'Sonstiges' };
+
+/* ---------- Belegungsplan ---------- */
+
+async function renderOccupancy() {
+  const [beds, residents] = await Promise.all([api('/api/beds'), api('/api/residents')]);
+  const rooms = {};
+  for (const bed of beds) {
+    (rooms[bed.room] = rooms[bed.room] || []).push(bed);
+  }
+  const residentOptions = [
+    { value: '', label: '– frei –' },
+    ...residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
+  ];
+  const fields = [
+    { name: 'room', label: 'Zimmer', required: true },
+    { name: 'bed', label: 'Bett', required: true },
+    { name: 'resident_id', label: 'Bewohner/in', type: 'select', options: residentOptions },
+  ];
+  const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Belegungsplan</h2><button class="primary" id="btn-add-bed">+ Neues Bett</button></div>
+    ${beds.length ? `<div class="bed-grid">${Object.entries(rooms)
+      .map(([room, roomBeds]) => `
+        <div class="room-box">
+          <h3>Zimmer ${esc(room)}</h3>
+          ${roomBeds
+            .map(
+              (bed) => `<div class="bed-card ${bed.resident_id ? 'occupied' : 'free'}">
+                <strong>Bett ${esc(bed.bed)}</strong>
+                <div>${bed.resident_id ? esc(`${bed.resident_last_name}, ${bed.resident_first_name}`) : 'Frei'}</div>
+                <button type="button" class="secondary small bed-edit" data-id="${bed.id}">${bed.resident_id ? 'Zuweisen ändern' : 'Zuweisen'}</button>
+                ${isGF ? `<button type="button" class="danger small bed-delete" data-id="${bed.id}">Löschen</button>` : ''}
+              </div>`,
+            )
+            .join('')}
+        </div>`)
+      .join('')}</div>` : '<p>Noch keine Betten angelegt.</p>'}`;
+  document.querySelector('#btn-add-bed').onclick = () =>
+    formModal('Neues Bett', fields, { resident_id: null }, async (data) => {
+      await api('/api/beds', { method: 'POST', body: data });
+      toast('Bett angelegt.');
+      navigate('occupancy');
+    });
+  document.querySelectorAll('.bed-edit').forEach((btn) => {
+    btn.onclick = () => {
+      const bed = beds.find((row) => row.id === Number(btn.dataset.id));
+      formModal('Bett bearbeiten', fields, bed, async (data) => {
+        await api(`/api/beds/${bed.id}`, { method: 'PUT', body: data });
+        toast('Bett gespeichert.');
+        navigate('occupancy');
+      });
+    };
+  });
+  document.querySelectorAll('.bed-delete').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('Bett wirklich löschen?')) return;
+      await api(`/api/beds/${btn.dataset.id}`, { method: 'DELETE' });
+      toast('Bett gelöscht.');
+      navigate('occupancy');
+    };
+  });
+}
+
+/* ---------- Essensplan ---------- */
+
+const MEAL_LABELS = { FRUEHSTUECK: 'Frühstück', MITTAG: 'Mittagessen', ABEND: 'Abendessen' };
+let mealsDate = today();
+
+async function renderMeals() {
+  const [rows, residents] = await Promise.all([api('/api/meals?date=' + mealsDate), api('/api/residents')]);
+  const fields = [
+    {
+      name: 'resident_id',
+      label: 'Bewohner/in',
+      type: 'select',
+      options: residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
+    },
+    { name: 'meal_date', label: 'Datum', type: 'date', required: true },
+    {
+      name: 'meal',
+      label: 'Mahlzeit',
+      type: 'select',
+      options: Object.entries(MEAL_LABELS).map(([value, text]) => ({ value, label: text })),
+    },
+    { name: 'note', label: 'Notiz', type: 'textarea' },
+  ];
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Essensplan</h2><div><input id="meals-date" type="date" value="${esc(mealsDate)}" /> <button class="primary" id="btn-add-meal">+ Bestellung</button></div></div>
+    ${tableHTML(
+      [
+        { label: 'Datum', render: (row) => formatDate(row.meal_date) },
+        { label: 'Bewohner/in', render: (row) => esc(`${row.resident_last_name}, ${row.resident_first_name}`) },
+        { label: 'Mahlzeit', render: (row) => esc(label(MEAL_LABELS, row.meal)) },
+        { label: 'Notiz', render: (row) => esc(row.note || '–') },
+        { label: '', className: 'actions', render: (row) => actionsHTML(row.id, { edit: false, remove: true }) },
+      ],
+      rows,
+      'Keine Essensbestellungen an diesem Tag.',
+    )}`;
+  document.querySelector('#meals-date').onchange = (event) => {
+    mealsDate = event.target.value;
+    navigate('meals');
+  };
+  document.querySelector('#btn-add-meal').onclick = () =>
+    formModal('Essensbestellung', fields, { meal_date: mealsDate, meal: 'MITTAG' }, async (data) => {
+      await api('/api/meals', { method: 'POST', body: data });
+      toast('Essensbestellung gespeichert.');
+      navigate('meals');
+    });
+  bindActions(rows, { onDelete: (row) => api(`/api/meals/${row.id}`, { method: 'DELETE' }) });
+}
 
 /* ---------- Personal ---------- */
 
@@ -1212,7 +1348,7 @@ async function renderShifts() {
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
+    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-copy-week">Vorlage Folgewoche</button> <button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
     <div class="page-header">
       <button class="secondary" id="cal-prev">«</button>
       <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
@@ -1242,10 +1378,50 @@ async function renderShifts() {
         { label: 'Von', render: (a) => formatDate(a.start_date) },
         { label: 'Bis', render: (a) => formatDate(a.end_date) },
         { label: 'Notiz', render: (a) => esc(a.note || '–') },
+        {
+          label: '',
+          className: 'actions',
+          render: (a) => `<button class="secondary small absence-suggestion" data-id="${a.id}">Vertretung vorschlagen</button>`,
+        },
       ],
       absences,
       'Keine Abwesenheiten im Zeitraum.',
     )}`;
+  document.querySelectorAll('.absence-suggestion').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        const suggestions = await api(`/api/absences/${btn.dataset.id}/substitutions`);
+        const modal = document.querySelector('#modal');
+        modal.innerHTML = `
+          <div class="modal-box">
+            <h2>Mögliche Vertretungen</h2>
+            ${suggestions.length
+              ? `<ul>${suggestions.map((person) => `<li>${esc(person.last_name)}, ${esc(person.first_name)}${person.position ? ` (${esc(person.position)})` : ''}</li>`).join('')}</ul>`
+              : '<p>Keine passende Vertretung gefunden.</p>'}
+            <div class="form-actions"><button type="button" class="secondary" id="modal-cancel">Schließen</button></div>
+          </div>`;
+        modal.classList.add('visible');
+        modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
+  document.querySelector('#btn-copy-week').onclick = () => {
+    const date = new Date();
+    const weekday = (date.getDay() + 6) % 7;
+    date.setDate(date.getDate() + (7 - weekday));
+    formModal(
+      'Dienstplan aus der Vorwoche übernehmen',
+      [{ name: 'week_start', label: 'Start der Zielwoche (Montag)', type: 'date', required: true }],
+      { week_start: date.toISOString().slice(0, 10) },
+      async (data) => {
+        const result = await api('/api/shifts/copy-week', { method: 'POST', body: data });
+        toast(`${result.copied} Schichten aus der Vorwoche übernommen.`);
+        navigate('shifts');
+      },
+    );
+  };
   document.querySelector('#btn-print').onclick = async () => {
     try {
       const html = await fetchText(`/api/shifts/print?from=${from}&to=${to}`);
@@ -1425,7 +1601,7 @@ async function renderTemplates() {
 /* ---------- Erinnerungen & Aufgaben ---------- */
 
 async function renderTasks() {
-  const [rows, residents] = await Promise.all([api('/api/tasks'), api('/api/residents')]);
+  const [rows, residents, users] = await Promise.all([api('/api/tasks'), api('/api/residents'), api('/api/users')]);
   const fields = [
     { name: 'title', label: 'Titel', required: true },
     {
@@ -1447,6 +1623,15 @@ async function renderTasks() {
         ...Object.entries(REPEAT_LABELS).map(([value, text]) => ({ value, label: text })),
       ],
     },
+    {
+      name: 'assigned_to',
+      label: 'Zugewiesen an',
+      type: 'select',
+      options: [
+        { value: '', label: '– niemandem –' },
+        ...users.map((user) => ({ value: user.id, label: user.name })),
+      ],
+    },
     { name: 'description', label: 'Beschreibung', type: 'textarea' },
     {
       name: 'status',
@@ -1461,6 +1646,7 @@ async function renderTasks() {
       [
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Zugewiesen an', render: (r) => esc(r.assignee_name || '–') },
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
         { label: 'Wiederholung', render: (r) => esc(label(REPEAT_LABELS, r.repeat_interval)) },
         { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERLEDIGT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
@@ -2117,6 +2303,7 @@ async function renderAudit() {
 async function renderSettings() {
   const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   const backups = isGF ? await api('/api/backup/list').catch(() => []) : [];
+  const backupDir = isGF ? await api('/api/settings/backup-dir').catch(() => ({ backup_dir: '' })) : { backup_dir: '' };
   const roleLabel = ROLE_LABELS[state.user?.role] || '';
   const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#content').innerHTML = `
@@ -2142,6 +2329,12 @@ async function renderSettings() {
     </form>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
+    <h3>Backup-Ordner</h3>
+    <form id="backup-dir-form" style="max-width:520px">
+      <label>Ordnerpfad<input name="backup_dir" type="text" value="${esc(backupDir.backup_dir)}" required /></label>
+      <button type="button" class="secondary" id="btn-backup-dir-select">Ordner auswählen</button>
+      <button type="submit" class="primary">Speichern</button>
+    </form>
     <h3>Backup &amp; Wiederherstellung</h3>
     <button class="secondary" id="btn-backup">Backup erstellen (JSON)</button>
     <div style="margin-top:0.8rem"><input type="file" id="backup-file" accept=".json" /></div>
@@ -2191,6 +2384,30 @@ async function renderSettings() {
       toast(error.message);
     }
   };
+
+  const backupDirForm = document.querySelector('#backup-dir-form');
+  if (backupDirForm) {
+    backupDirForm.onsubmit = async (event) => {
+      event.preventDefault();
+      try {
+        await api('/api/settings/backup-dir', { method: 'PUT', body: { backup_dir: backupDirForm.backup_dir.value } });
+        toast('Backup-Ordner gespeichert.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
+  const backupDirSelect = document.querySelector('#btn-backup-dir-select');
+  if (backupDirSelect) {
+    backupDirSelect.onclick = async () => {
+      if (!window.pflegerp?.selectDirectory) {
+        toast('Bitte den Ordnerpfad direkt eintragen.');
+        return;
+      }
+      const result = await window.pflegerp.selectDirectory();
+      if (!result.canceled) backupDirForm.backup_dir.value = result.filePath;
+    };
+  }
 
   const checkUpdatesBtn = document.querySelector('#btn-check-updates');
   if (checkUpdatesBtn) {
@@ -2264,6 +2481,84 @@ async function renderSettings() {
     };
   }
 }
+
+/* ---------- Globale Suche ---------- */
+
+let searchTimer = null;
+const searchInput = document.querySelector('#global-search');
+const searchResults = document.querySelector('#search-results');
+
+function hideSearchResults() {
+  searchResults.classList.add('hidden');
+}
+
+function renderSearchResults(results, query) {
+  const button = (type, id, text, residentId = '') =>
+    `<button type="button" data-type="${type}" data-id="${id}" data-resident="${residentId}">${esc(text)}</button>`;
+  const groups = [
+    results.residents.length
+      ? `<strong>Bewohner</strong>${results.residents
+          .map((row) => button('resident', row.id, `${row.last_name}, ${row.first_name}`))
+          .join('')}`
+      : '',
+    results.staff.length
+      ? `<strong>Personal</strong>${results.staff
+          .map((row) => button('staff', row.id, `${row.last_name}, ${row.first_name}`))
+          .join('')}`
+      : '',
+    results.tasks.length
+      ? `<strong>Aufgaben</strong>${results.tasks.map((row) => button('tasks', row.id, row.title)).join('')}`
+      : '',
+    results.documentation.length
+      ? `<strong>Dokumentation</strong>${results.documentation
+          .map((row) => button('documentation', row.id, row.title, row.resident_id))
+          .join('')}`
+      : '',
+  ].filter(Boolean);
+  searchResults.innerHTML = groups.length
+    ? groups.join('')
+    : `<p class="subtitle" style="padding:0.8rem">Keine Treffer für „${esc(query)}“.</p>`;
+  searchResults.classList.remove('hidden');
+}
+
+searchInput.oninput = () => {
+  clearTimeout(searchTimer);
+  const query = searchInput.value.trim();
+  if (query.length < 2) {
+    hideSearchResults();
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    try {
+      const results = await api('/api/search?q=' + encodeURIComponent(query));
+      renderSearchResults(results, query);
+    } catch (error) {
+      toast(error.message);
+    }
+  }, 250);
+};
+
+searchInput.onkeydown = (event) => {
+  if (event.key === 'Escape') hideSearchResults();
+};
+
+searchResults.onclick = (event) => {
+  const button = event.target.closest('button[data-type]');
+  if (!button) return;
+  hideSearchResults();
+  searchInput.value = '';
+  if (button.dataset.type === 'resident') {
+    showResidentDetail(Number(button.dataset.id));
+  } else if (button.dataset.type === 'documentation') {
+    showResidentDetail(Number(button.dataset.resident));
+  } else {
+    navigate(button.dataset.type);
+  }
+};
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('#topbar')) hideSearchResults();
+});
 
 /* ---------- Start ---------- */
 

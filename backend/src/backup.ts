@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { query } from './db';
+import { getSetting } from './settings';
 
 export const BACKUP_DIR =
   process.env.PFLEGERP_BACKUP_DIR ||
@@ -9,6 +10,10 @@ export const BACKUP_DIR =
     : path.join(__dirname, '..', 'data', 'backups'));
 
 export const AUTO_BACKUP_KEEP = 5;
+
+export async function getBackupDir(): Promise<string> {
+  return (await getSetting('backup_dir')) || BACKUP_DIR;
+}
 
 const BACKUP_TABLES = [
   'users',
@@ -28,6 +33,9 @@ const BACKUP_TABLES = [
   'resident_history',
   'vital_signs',
   'absences',
+  'beds',
+  'meal_orders',
+  'admission_checklist',
 ];
 
 const DATE_COLUMNS: Record<string, string[]> = {
@@ -95,12 +103,13 @@ export interface BackupFileInfo {
 }
 
 export async function listBackups(): Promise<BackupFileInfo[]> {
-  if (!fs.existsSync(BACKUP_DIR)) return [];
+  const dir = await getBackupDir();
+  if (!fs.existsSync(dir)) return [];
   return fs
-    .readdirSync(BACKUP_DIR)
+    .readdirSync(dir)
     .filter((name) => name.startsWith('pflegerp-backup-') && name.endsWith('.json'))
     .map((name) => {
-      const stat = fs.statSync(path.join(BACKUP_DIR, name));
+      const stat = fs.statSync(path.join(dir, name));
       return { name, created_at: stat.mtime.toISOString(), size: stat.size };
     })
     .sort((a, b) => b.name.localeCompare(a.name));
@@ -108,12 +117,13 @@ export async function listBackups(): Promise<BackupFileInfo[]> {
 
 export async function writeAutoBackup(): Promise<string> {
   const data = await createBackupData();
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
-  const filePath = path.join(BACKUP_DIR, backupFileName());
+  const dir = await getBackupDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, backupFileName());
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
   const files = await listBackups();
   for (const old of files.slice(AUTO_BACKUP_KEEP)) {
-    fs.unlinkSync(path.join(BACKUP_DIR, old.name));
+    fs.unlinkSync(path.join(dir, old.name));
   }
   return filePath;
 }

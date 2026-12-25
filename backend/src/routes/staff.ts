@@ -108,6 +108,43 @@ const SHIFT_TYPE_LABELS: Record<string, string> = {
   NACHT: 'Nachtschicht',
 };
 
+function addDays(value: Date | string, days: number): string {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+staffRouter.post(
+  '/shifts/copy-week',
+  asyncHandler(async (req, res) => {
+    required(req.body, ['week_start']);
+    const weekStart = String(req.body.week_start);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new HttpError(400, 'Ungültiges Startdatum.');
+    const sourceFrom = addDays(weekStart, -7);
+    const sourceTo = addDays(weekStart, -1);
+    const sourceShifts = await query(
+      `SELECT * FROM shifts WHERE shift_date >= $1 AND shift_date <= $2 ORDER BY shift_date, start_time`,
+      [sourceFrom, sourceTo],
+    );
+    let copied = 0;
+    for (const shift of sourceShifts) {
+      const targetDate = addDays(shift.shift_date as Date | string, 7);
+      const existing = await queryOne(
+        'SELECT id FROM shifts WHERE staff_id = $1 AND shift_date = $2 AND start_time = $3 AND end_time = $4',
+        [shift.staff_id, targetDate, shift.start_time, shift.end_time],
+      );
+      if (existing) continue;
+      await query(
+        `INSERT INTO shifts (staff_id, shift_date, start_time, end_time, shift_type, note)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [shift.staff_id, targetDate, shift.start_time, shift.end_time, shift.shift_type, shift.note],
+      );
+      copied += 1;
+    }
+    res.json({ copied });
+  }),
+);
+
 staffRouter.get(
   '/shifts/print',
   asyncHandler(async (req, res) => {

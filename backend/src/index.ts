@@ -22,6 +22,10 @@ import { usersRouter } from './routes/users';
 import { vitalSignsRouter } from './routes/vital-signs';
 import { absencesRouter } from './routes/absences';
 import { importRouter } from './routes/import';
+import { bedsRouter } from './routes/beds';
+import { mealsRouter } from './routes/meals';
+import { admissionRouter } from './routes/admission';
+import { searchRouter } from './routes/search';
 import { startAutoBackup } from './backup';
 
 const app = express();
@@ -93,6 +97,10 @@ app.use('/api/updates', updatesRouter);
 app.use('/api/vital-signs', vitalSignsRouter);
 app.use('/api/absences', absencesRouter);
 app.use('/api/import', importRouter);
+app.use('/api/beds', bedsRouter);
+app.use('/api/meals', mealsRouter);
+app.use('/api/admission', admissionRouter);
+app.use('/api/search', searchRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

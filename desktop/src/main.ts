@@ -284,6 +284,12 @@ ipcMain.handle('pflegerp:print-html', async (_event, filename: string, html: str
   }
 });
 
+ipcMain.handle('pflegerp:select-directory', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
+  if (canceled || !filePaths.length) return { canceled: true };
+  return { canceled: false, filePath: filePaths[0] };
+});
+
 ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
   await shell.openExternal(url);
   return { ok: true };

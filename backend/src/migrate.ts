@@ -209,6 +209,39 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS beds (
+  id SERIAL PRIMARY KEY,
+  room TEXT NOT NULL,
+  bed TEXT NOT NULL,
+  resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (room, bed)
+);
+
+CREATE TABLE IF NOT EXISTS meal_orders (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  meal_date DATE NOT NULL,
+  meal TEXT NOT NULL CHECK (meal IN ('FRUEHSTUECK', 'MITTAG', 'ABEND')),
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, meal_date, meal)
+);
+
+CREATE TABLE IF NOT EXISTS admission_checklist (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, item)
+);
+
 CREATE TABLE IF NOT EXISTS email_log (
   id SERIAL PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -231,6 +264,7 @@ ALTER TABLE residents ADD COLUMN IF NOT EXISTS allergies TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_repeat_interval_check;
 ALTER TABLE tasks ADD CONSTRAINT tasks_repeat_interval_check CHECK (repeat_interval IS NULL OR repeat_interval IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'));
 CREATE INDEX IF NOT EXISTS idx_resident_history_resident ON resident_history(resident_id);
