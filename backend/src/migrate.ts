@@ -59,6 +59,32 @@ CREATE TABLE IF NOT EXISTS shifts (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS vital_signs (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  measured_at DATE NOT NULL DEFAULT CURRENT_DATE,
+  blood_pressure_systolic INTEGER,
+  blood_pressure_diastolic INTEGER,
+  pulse INTEGER,
+  temperature NUMERIC(4,1),
+  weight NUMERIC(5,2),
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS absences (
+  id SERIAL PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  type TEXT NOT NULL DEFAULT 'URLAUB' CHECK (type IN ('URLAUB', 'KRANK', 'FORTBILDUNG', 'SONSTIGES')),
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vital_signs_resident ON vital_signs(resident_id);
+CREATE INDEX IF NOT EXISTS idx_absences_staff ON absences(staff_id);
+
 CREATE TABLE IF NOT EXISTS documentation_entries (
   id SERIAL PRIMARY KEY,
   resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,

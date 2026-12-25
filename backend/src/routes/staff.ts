@@ -90,6 +90,87 @@ staffRouter.get(
   }),
 );
 
+interface ShiftRow {
+  id: number;
+  first_name: string;
+  last_name: string;
+  shift_date: Date | string;
+  start_time: string;
+  end_time: string;
+  shift_type: string;
+  note: string | null;
+}
+
+const SHIFT_TYPE_LABELS: Record<string, string> = {
+  FRUEH: 'Frühschicht',
+  SPAE: 'Spätschicht',
+  NACHT: 'Nachtschicht',
+};
+
+function icsEscape(value: unknown): string {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
+function icsDatePart(value: Date | string): string {
+  if (value instanceof Date) {
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    return `${value.getFullYear()}${pad(value.getMonth() + 1)}${pad(value.getDate())}`;
+  }
+  return String(value).slice(0, 10).replace(/-/g, '');
+}
+
+function icsDateTime(dateValue: Date | string, timeValue: string): string {
+  const time = String(timeValue ?? '00:00').slice(0, 5).replace(':', '');
+  return `${icsDatePart(dateValue)}T${time}00`;
+}
+
+staffRouter.get(
+  '/shifts/calendar.ics',
+  asyncHandler(async (req, res) => {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (req.query.from) {
+      params.push(String(req.query.from));
+      conditions.push(`s.shift_date >= $${params.length}`);
+    }
+    if (req.query.to) {
+      params.push(String(req.query.to));
+      conditions.push(`s.shift_date <= $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const shifts = await query<ShiftRow>(
+      `SELECT s.*, p.first_name, p.last_name
+       FROM shifts s JOIN staff p ON p.id = s.staff_id
+       ${where}
+       ORDER BY s.shift_date, s.start_time`,
+      params,
+    );
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PflegERP//Dienstplan//DE', 'CALSCALE:GREGORIAN'];
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    for (const shift of shifts) {
+      const label = SHIFT_TYPE_LABELS[shift.shift_type] ?? shift.shift_type;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:pflegerp-shift-${shift.id}@pflegerp`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${icsDateTime(shift.shift_date, shift.start_time)}`,
+        `DTEND:${icsDateTime(shift.shift_date, shift.end_time)}`,
+        `SUMMARY:${icsEscape(`${shift.first_name} ${shift.last_name} – ${label}`)}`,
+        `DESCRIPTION:${icsEscape(shift.note ?? '')}`,
+        'END:VEVENT',
+      );
+    }
+    lines.push('END:VCALENDAR');
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="dienstplan.ics"');
+    res.send(lines.join('\r\n'));
+  }),
+);
+
 staffRouter.post(
   '/shifts',
   asyncHandler(async (req, res) => {

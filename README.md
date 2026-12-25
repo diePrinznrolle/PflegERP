@@ -8,15 +8,15 @@ Backend-Server und PostgreSQL-Datenbank.
 Fertige Versionen stehen auf der [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases)
 zum Einzel-Download bereit – pro Version **eine komplette ZIP und drei Installer**:
 
-- **pflegerp-komplett.zip** – Komplettpaket: entpacken und `start-windows.bat` (Windows) bzw.
+- **PflegERP-Komplett-1.4.zip** – Komplettpaket: entpacken und `start-windows.bat` (Windows) bzw.
   `start-mac-linux.sh` (macOS/Linux) ausführen. Server und App starten automatisch im Hintergrund,
   kein Installer und keine Setup.exe nötig.
-- **PflegERP-Windows-Installer-1.3.zip** – Windows-Installer (Version steht im Dateinamen): entpacken,
-  dann `PflegERP Setup 1.3.0.exe` ausführen. Der Server startet und stoppt automatisch mit der App;
+- **PflegERP-Windows-Installer-1.4.zip** – Windows-Installer (Version steht im Dateinamen): entpacken,
+  dann `PflegERP Setup 1.4.0.exe` ausführen. Der Server startet und stoppt automatisch mit der App;
   Updates lädt die App im Hintergrund herunter.
-- **PflegERP-Mac-Installer-1.3.zip** – Mac-Installer (Apple Silicon M1 und neuer): entpacken, DMG öffnen und
+- **PflegERP-Mac-Installer-1.4.zip** – Mac-Installer (Apple Silicon M1 und neuer): entpacken, DMG öffnen und
   PflegERP in den Programme-Ordner ziehen. Beim ersten Start Rechtsklick → „Öffnen" (App ist nicht zertifiziert).
-- **PflegERP-Linux-Installer-1.3.zip** – Linux-Installer (64-Bit): entpacken, dann die AppImage-Datei direkt ausführen.
+- **PflegERP-Linux-Installer-1.4.zip** – Linux-Installer (64-Bit): entpacken, dann die AppImage-Datei direkt ausführen.
 
 Der automatische Hintergrund-Update-Download ist derzeit für die Windows-Installation aktiv;
 auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.

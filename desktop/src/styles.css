@@ -468,3 +468,215 @@ td.actions button {
   color: #8fa3b8;
   margin-top: 0.3rem;
 }
+
+/* Dunkelmodus */
+body[data-theme='dark'] {
+  color: #e5e7eb;
+  background: #121a24;
+}
+
+body[data-theme='dark'] .subtitle,
+body[data-theme='dark'] .card .label,
+body[data-theme='dark'] .cal-head {
+  color: #9ca3af;
+}
+
+body[data-theme='dark'] .login-box,
+body[data-theme='dark'] .modal-box,
+body[data-theme='dark'] table,
+body[data-theme='dark'] .card,
+body[data-theme='dark'] .cal-day,
+body[data-theme='dark'] .update-banner,
+body[data-theme='dark'] .tabs button,
+body[data-theme='dark'] button.secondary,
+body[data-theme='dark'] .chart-box {
+  background: #1c2733;
+  color: #e5e7eb;
+}
+
+body[data-theme='dark'] th {
+  background: #24303d;
+}
+
+body[data-theme='dark'] th,
+body[data-theme='dark'] td,
+body[data-theme='dark'] .cal-day {
+  border-color: #2c3a48;
+}
+
+body[data-theme='dark'] input,
+body[data-theme='dark'] select,
+body[data-theme='dark'] textarea {
+  background: #1c2733;
+  color: #e5e7eb;
+  border-color: #3a4a5a;
+}
+
+body[data-theme='dark'] button.primary {
+  background: #2f5d8a;
+}
+
+body[data-theme='dark'] button.secondary {
+  border-color: #4a6a8a;
+}
+
+body[data-theme='dark'] .card .value,
+body[data-theme='dark'] .cal-shift {
+  color: #9ec5e8;
+}
+
+body[data-theme='dark'] .badge {
+  background: #2c3a48;
+  color: #e5e7eb;
+}
+
+body[data-theme='dark'] .badge.open {
+  background: #4a3f1c;
+  color: #fde68a;
+}
+
+body[data-theme='dark'] .badge.done {
+  background: #14532d;
+  color: #bbf7d0;
+}
+
+body[data-theme='dark'] .badge.cancel {
+  background: #7f1d1d;
+  color: #fecaca;
+}
+
+body[data-theme='dark'] .error {
+  color: #f87171;
+}
+
+body[data-theme='dark'] .success {
+  color: #4ade80;
+}
+
+body[data-theme='dark'] .tabs button {
+  border-color: #3a4a5a;
+}
+
+body[data-theme='dark'] .tabs button.active {
+  background: #2f5d8a;
+  border-color: #2f5d8a;
+}
+
+body[data-theme='dark'] .update-banner .update-progress,
+body[data-theme='dark'] .timeline-date,
+body[data-theme='dark'] .chart-label {
+  color: #9ca3af;
+  fill: #9ca3af;
+}
+
+body[data-theme='dark'] hr {
+  border-color: #2c3a48;
+}
+
+/* Verlaufs-Timeline */
+.timeline {
+  border-left: 2px solid #cbd2d9;
+  margin: 0.5rem 0 1rem 0.4rem;
+  padding-left: 1rem;
+}
+
+.timeline-item {
+  position: relative;
+  margin-bottom: 0.9rem;
+}
+
+.timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -1.25rem;
+  top: 0.35rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #16324f;
+}
+
+.timeline-date {
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+body[data-theme='dark'] .timeline {
+  border-left-color: #3a4a5a;
+}
+
+body[data-theme='dark'] .timeline-item::before {
+  background: #9ec5e8;
+}
+
+/* Vitalwerte-Diagramme */
+.chart-box {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.chart-title {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.chart-box svg {
+  width: 100%;
+  height: auto;
+}
+
+.chart-axis {
+  stroke: #cbd2d9;
+}
+
+.chart-line {
+  fill: none;
+  stroke: #16324f;
+  stroke-width: 2;
+}
+
+.chart-line.second {
+  stroke: #b45309;
+}
+
+.chart-point {
+  fill: #16324f;
+}
+
+.chart-label {
+  font-size: 10px;
+  fill: #6b7280;
+}
+
+body[data-theme='dark'] .chart-box {
+  border-color: #2c3a48;
+}
+
+body[data-theme='dark'] .chart-axis {
+  stroke: #3a4a5a;
+}
+
+body[data-theme='dark'] .chart-line {
+  stroke: #9ec5e8;
+}
+
+body[data-theme='dark'] .chart-line.second {
+  stroke: #fbbf24;
+}
+
+body[data-theme='dark'] .chart-point {
+  fill: #9ec5e8;
+}
+
+.absence-conflict {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+body[data-theme='dark'] .absence-conflict {
+  color: #f87171;
+}

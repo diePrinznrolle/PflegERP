@@ -5,11 +5,22 @@ const defaultServerUrl =
     ? location.origin
     : 'http://localhost:3100';
 
+function storedValue(key) {
+  return localStorage.getItem(key) || sessionStorage.getItem(key) || '';
+}
+
 const state = {
   serverUrl: localStorage.getItem('pflegerp.serverUrl') || defaultServerUrl,
-  token: localStorage.getItem('pflegerp.token') || '',
-  user: JSON.parse(localStorage.getItem('pflegerp.user') || 'null'),
+  token: storedValue('pflegerp.token'),
+  user: JSON.parse(storedValue('pflegerp.user') || 'null'),
 };
+
+function applyTheme(theme) {
+  document.body.dataset.theme = theme;
+  localStorage.setItem('pflegerp.theme', theme);
+}
+
+document.body.dataset.theme = localStorage.getItem('pflegerp.theme') || 'light';
 
 const ROLE_LABELS = {
   GESCHAEFTSFUEHRUNG: 'Geschäftsführung',
@@ -323,7 +334,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -408,6 +419,8 @@ function showLogin() {
   const loginView = document.querySelector('#login-view');
   loginView.classList.remove('hidden');
   loginView.querySelector('[name="serverUrl"]').value = state.serverUrl;
+  const rememberInput = loginView.querySelector('[name="remember"]');
+  if (rememberInput) rememberInput.checked = localStorage.getItem('pflegerp.rememberMe') !== 'false';
 }
 
 function showApp() {
@@ -426,6 +439,9 @@ function logout() {
   state.user = null;
   localStorage.removeItem('pflegerp.token');
   localStorage.removeItem('pflegerp.user');
+  sessionStorage.removeItem('pflegerp.token');
+  sessionStorage.removeItem('pflegerp.user');
+  localStorage.setItem('pflegerp.rememberMe', 'false');
   showLogin();
 }
 
@@ -527,6 +543,15 @@ function renderNav() {
     btn.onclick = () => navigate('settings');
     nav.appendChild(btn);
   }
+  const themeBtn = document.createElement('button');
+  themeBtn.type = 'button';
+  themeBtn.className = 'nav-settings';
+  themeBtn.textContent = document.body.dataset.theme === 'dark' ? '☀️ Hellmodus' : '🌙 Dunkelmodus';
+  themeBtn.onclick = () => {
+    applyTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
+    renderNav();
+  };
+  nav.appendChild(themeBtn);
   const roleLabel = ROLE_LABELS[state.user?.role] || state.user?.role;
   const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#user-box').innerHTML = `
@@ -574,8 +599,19 @@ document.querySelector('#login-form').onsubmit = async (event) => {
     state.token = data.token;
     state.user = data.user;
     localStorage.setItem('pflegerp.serverUrl', serverUrl);
-    localStorage.setItem('pflegerp.token', data.token);
-    localStorage.setItem('pflegerp.user', JSON.stringify(data.user));
+    const remember = form.remember.checked;
+    localStorage.setItem('pflegerp.rememberMe', remember ? 'true' : 'false');
+    if (remember) {
+      localStorage.setItem('pflegerp.token', data.token);
+      localStorage.setItem('pflegerp.user', JSON.stringify(data.user));
+      sessionStorage.removeItem('pflegerp.token');
+      sessionStorage.removeItem('pflegerp.user');
+    } else {
+      sessionStorage.setItem('pflegerp.token', data.token);
+      sessionStorage.setItem('pflegerp.user', JSON.stringify(data.user));
+      localStorage.removeItem('pflegerp.token');
+      localStorage.removeItem('pflegerp.user');
+    }
     form.password.value = '';
     showApp();
   } catch (error) {
@@ -632,7 +668,7 @@ const residentFields = [
 async function renderResidents() {
   const rows = await api('/api/residents');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> ${state.user?.role === 'KUNDE' ? '' : '<button class="secondary" id="btn-import">CSV-Import</button>'} <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
     ${tableHTML(
       [
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
@@ -641,7 +677,7 @@ async function renderResidents() {
         { label: 'Telefon', render: (r) => esc(r.phone || '–') },
         { label: 'Notfallkontakt', render: (r) => esc(r.emergency_contact_name ? `${r.emergency_contact_name} (${r.emergency_contact_phone || 'o. Tel.'})` : '–') },
         { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
-        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: state.user?.role === 'GESCHAEFTSFUEHRUNG' }) },
+        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: state.user?.role === 'GESCHAEFTSFUEHRUNG', extra: state.user?.role === 'KUNDE' ? '' : `<button class="secondary small extra" data-id="${r.id}">Akte</button>` }) },
       ],
       rows,
     )}`;
@@ -652,6 +688,24 @@ async function renderResidents() {
     } catch (error) {
       toast(error.message);
     }
+  };
+  const importBtn = document.querySelector('#btn-import');
+  if (importBtn) importBtn.onclick = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,text/csv';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const csv = await file.text();
+      try {
+        const preview = await api('/api/import/residents/preview', { method: 'POST', body: { csv } });
+        showImportPreview(csv, preview);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+    input.click();
   };
   document.querySelector('#btn-add').onclick = () =>
     formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
@@ -667,8 +721,181 @@ async function renderResidents() {
         navigate('residents');
       }),
     onDelete: (row) => api(`/api/residents/${row.id}`, { method: 'DELETE' }),
+    onExtra: (row) => showResidentDetail(row.id),
   });
 }
+
+function showImportPreview(csv, preview) {
+  const modal = document.querySelector('#modal');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>Bewohner importieren</h2>
+      <p><strong>${preview.rows.length}</strong> gültige Zeilen werden importiert.</p>
+      ${preview.errors.length ? `<div class="error"><strong>Hinweise:</strong><ul>${preview.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
+      <div class="form-actions">
+        <button class="primary" id="import-confirm" ${preview.rows.length === 0 ? 'disabled' : ''}>Importieren</button>
+        <button class="secondary" id="modal-cancel">Abbrechen</button>
+      </div>
+    </div>`;
+  modal.classList.add('visible');
+  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  const confirmBtn = modal.querySelector('#import-confirm');
+  if (confirmBtn) {
+    confirmBtn.onclick = async () => {
+      try {
+        const result = await api('/api/import/residents/confirm', { method: 'POST', body: { csv } });
+        modal.classList.remove('visible');
+        toast(`${result.imported} Bewohner importiert.${result.errors.length ? ` ${result.errors.length} Hinweis(se).` : ''}`);
+        navigate('residents');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
+}
+
+async function showResidentDetail(id) {
+  const residents = await api('/api/residents?resident_id=' + id);
+  const resident = residents[0];
+  if (!resident) {
+    toast('Bewohner/in nicht gefunden.');
+    return;
+  }
+  const [vitals, entries] = await Promise.all([
+    api('/api/vital-signs?resident_id=' + id),
+    api('/api/documentation?resident_id=' + id),
+  ]);
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header">
+      <h2>${esc(resident.last_name)}, ${esc(resident.first_name)}</h2>
+      <button class="secondary" id="btn-back">← Zurück</button>
+    </div>
+    <p class="subtitle">Geburtsdatum: ${esc(formatDate(resident.birth_date))}${resident.diagnosis ? ' · Diagnose: ' + esc(resident.diagnosis) : ''}</p>
+    <h3>Vitalwerte</h3>
+    <button class="primary small" id="btn-vital-add">+ Messung erfassen</button>
+    <div id="vital-charts" style="margin-top:0.8rem"></div>
+    ${tableHTML(
+      [
+        { label: 'Datum', render: (v) => formatDate(v.measured_at) },
+        { label: 'Blutdruck', render: (v) => (v.blood_pressure_systolic && v.blood_pressure_diastolic ? `${v.blood_pressure_systolic}/${v.blood_pressure_diastolic}` : '–') },
+        { label: 'Puls', render: (v) => v.pulse ?? '–' },
+        { label: 'Temperatur', render: (v) => (v.temperature !== null ? `${v.temperature} °C` : '–') },
+        { label: 'Gewicht', render: (v) => (v.weight !== null ? `${v.weight} kg` : '–') },
+        { label: '', className: 'actions', render: (v) => actionsHTML(v.id, { edit: false, remove: true }) },
+      ],
+      vitals,
+      'Noch keine Messwerte.',
+    )}
+    <h3 style="margin-top:1.5rem">Verlauf</h3>
+    <div class="timeline">
+      ${entries.length ? entries.map((e) => `
+        <div class="timeline-item">
+          <div class="timeline-date">${esc(formatDate(e.entry_date))} · ${esc(label(CATEGORY_LABELS, e.category))}</div>
+          <strong>${esc(e.title)}</strong>
+          <div>${esc(e.content)}</div>
+        </div>`).join('') : '<p class="subtitle">Noch keine Dokumentationseinträge.</p>'}
+    </div>`;
+  document.querySelector('#btn-back').onclick = () => navigate('residents');
+  document.querySelector('#btn-vital-add').onclick = () => vitalFieldsModal(resident.id);
+  renderVitalCharts(vitals);
+  document.querySelectorAll('#content button.delete').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('Messung wirklich löschen?')) return;
+      await api('/api/vital-signs/' + btn.dataset.id, { method: 'DELETE' });
+      showResidentDetail(id);
+    };
+  });
+}
+
+function vitalChart(title, series) {
+  const activeSeries = series.filter((s) => s.points.length > 0);
+  if (activeSeries.length === 0) {
+    return `<div class="chart-box"><div class="chart-title">${esc(title)}</div><p class="subtitle">Keine Daten.</p></div>`;
+  }
+  const allDates = [...new Set(activeSeries.flatMap((s) => s.points.map((p) => p.date)))].sort();
+  const values = activeSeries.flatMap((s) => s.points.map((p) => Number(p.value)));
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+  const width = 560;
+  const height = 170;
+  const padL = 42;
+  const padR = 12;
+  const padT = 12;
+  const padB = 26;
+  const x = (date) => {
+    const i = allDates.indexOf(date);
+    return padL + (allDates.length === 1 ? (width - padL - padR) / 2 : (i * (width - padL - padR)) / (allDates.length - 1));
+  };
+  const y = (value) => padT + (1 - (Number(value) - min) / (max - min)) * (height - padT - padB);
+  const seriesSvg = activeSeries
+    .map((s) => {
+      const coords = s.points.map((p) => `${x(p.date)},${y(p.value)}`).join(' ');
+      const circles = s.points
+        .map((p) => `<circle class="chart-point" cx="${x(p.date)}" cy="${y(p.value)}" r="3"><title>${esc(formatDate(p.date))}: ${p.value}</title></circle>`)
+        .join('');
+      return `<polyline class="chart-line ${s.className || ''}" points="${coords}" />${circles}`;
+    })
+    .join('');
+  return `<div class="chart-box">
+    <div class="chart-title">${esc(title)}</div>
+    <svg viewBox="0 0 ${width} ${height}" role="img">
+      <line class="chart-axis" x1="${padL}" y1="${height - padB}" x2="${width - padR}" y2="${height - padB}" />
+      <line class="chart-axis" x1="${padL}" y1="${padT}" x2="${padL}" y2="${height - padB}" />
+      ${seriesSvg}
+      <text class="chart-label" x="${padL}" y="${height - 6}">${esc(formatDate(allDates[0]))}</text>
+      <text class="chart-label" x="${width - padR}" y="${height - 6}" text-anchor="end">${esc(formatDate(allDates[allDates.length - 1]))}</text>
+      <text class="chart-label" x="4" y="${padT + 4}">${max}</text>
+      <text class="chart-label" x="4" y="${height - padB}">${min}</text>
+    </svg>
+    ${activeSeries.length > 1 ? `<div class="subtitle">${activeSeries.map((s) => esc(s.label)).join(' · ')}</div>` : ''}
+  </div>`;
+}
+
+function renderVitalCharts(vitals) {
+  const byDate = (key) =>
+    vitals
+      .filter((v) => v[key] !== null && v[key] !== undefined)
+      .map((v) => ({ date: String(v.measured_at).slice(0, 10), value: Number(v[key]) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  const container = document.querySelector('#vital-charts');
+  if (!container) return;
+  container.innerHTML = [
+    vitalChart('Blutdruck', [
+      { label: 'Systolisch', className: '', points: byDate('blood_pressure_systolic') },
+      { label: 'Diastolisch', className: 'second', points: byDate('blood_pressure_diastolic') },
+    ]),
+    vitalChart('Puls', [{ label: 'Puls', className: '', points: byDate('pulse') }]),
+    vitalChart('Temperatur', [{ label: 'Temperatur', className: '', points: byDate('temperature') }]),
+    vitalChart('Gewicht', [{ label: 'Gewicht', className: '', points: byDate('weight') }]),
+  ].join('');
+}
+
+function vitalFieldsModal(residentId) {
+  formModal(
+    'Vitalwerte erfassen',
+    [
+      { name: 'measured_at', label: 'Datum', type: 'date', required: true },
+      { name: 'blood_pressure_systolic', label: 'Blutdruck systolisch', type: 'number' },
+      { name: 'blood_pressure_diastolic', label: 'Blutdruck diastolisch', type: 'number' },
+      { name: 'pulse', label: 'Puls', type: 'number' },
+      { name: 'temperature', label: 'Temperatur (°C)', type: 'number' },
+      { name: 'weight', label: 'Gewicht (kg)', type: 'number' },
+      { name: 'note', label: 'Notiz', type: 'textarea' },
+    ],
+    { measured_at: today() },
+    async (data) => {
+      await api('/api/vital-signs', { method: 'POST', body: { ...data, resident_id: residentId } });
+      toast('Messung gespeichert.');
+      showResidentDetail(residentId);
+    },
+  );
+}
+
+const ABSENCE_LABELS = { URLAUB: 'Urlaub', KRANK: 'Krankheit', FORTBILDUNG: 'Fortbildung', SONSTIGES: 'Sonstiges' };
 
 /* ---------- Personal ---------- */
 
@@ -711,6 +938,51 @@ async function renderStaff() {
         navigate('staff');
       }),
   });
+  document.querySelector('#content').insertAdjacentHTML('beforeend', `
+    <h3 style="margin-top:1.5rem">Abwesenheiten</h3>
+    <button class="primary small" id="btn-absence-add">+ Abwesenheit erfassen</button>
+    <div id="absences-list" style="margin-top:0.6rem"></div>`);
+  const absences = await api('/api/absences');
+  document.querySelector('#absences-list').innerHTML = tableHTML(
+    [
+      { label: 'Mitarbeiter/in', render: (a) => esc(`${a.staff_last_name}, ${a.staff_first_name}`) },
+      { label: 'Art', render: (a) => esc(label(ABSENCE_LABELS, a.type)) },
+      { label: 'Von', render: (a) => formatDate(a.start_date) },
+      { label: 'Bis', render: (a) => formatDate(a.end_date) },
+      { label: 'Notiz', render: (a) => esc(a.note || '–') },
+      { label: '', className: 'actions', render: (a) => actionsHTML(a.id, { edit: false, remove: true }) },
+    ],
+    absences,
+    'Noch keine Abwesenheiten.',
+  );
+  document.querySelector('#btn-absence-add').onclick = absenceFieldsModal;
+  document.querySelectorAll('#absences-list button.delete').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('Abwesenheit wirklich löschen?')) return;
+      await api('/api/absences/' + btn.dataset.id, { method: 'DELETE' });
+      navigate('staff');
+    };
+  });
+}
+
+async function absenceFieldsModal() {
+  const staff = await api('/api/staff');
+  formModal(
+    'Abwesenheit erfassen',
+    [
+      { name: 'staff_id', label: 'Mitarbeiter/in', type: 'select', required: true, options: staff.map((s) => ({ value: s.id, label: `${s.last_name}, ${s.first_name}` })) },
+      { name: 'type', label: 'Art', type: 'select', required: true, options: Object.entries(ABSENCE_LABELS).map(([value, text]) => ({ value, label: text })) },
+      { name: 'start_date', label: 'Von', type: 'date', required: true },
+      { name: 'end_date', label: 'Bis', type: 'date', required: true },
+      { name: 'note', label: 'Notiz', type: 'textarea' },
+    ],
+    { type: 'URLAUB' },
+    async (data) => {
+      await api('/api/absences', { method: 'POST', body: data });
+      toast('Abwesenheit gespeichert.');
+      navigate('staff');
+    },
+  );
 }
 
 /* ---------- Dienstplan ---------- */
@@ -750,7 +1022,21 @@ async function renderShifts() {
   const lastDay = new Date(year, month, 0);
   const from = `${year}-${shiftPad(month)}-01`;
   const to = `${lastDay.getFullYear()}-${shiftPad(lastDay.getMonth() + 1)}-${shiftPad(lastDay.getDate())}`;
-  const rows = await api('/api/shifts?from=' + from + '&to=' + to);
+  const [rows, absences] = await Promise.all([
+    api('/api/shifts?from=' + from + '&to=' + to),
+    api('/api/absences?from=' + from + '&to=' + to),
+  ]);
+  const absenceByStaff = {};
+  for (const a of absences) {
+    (absenceByStaff[a.staff_id] = absenceByStaff[a.staff_id] || []).push({
+      start: String(a.start_date).slice(0, 10),
+      end: String(a.end_date).slice(0, 10),
+    });
+  }
+  const isAbsent = (shift) => {
+    const date = String(shift.shift_date).slice(0, 10);
+    return (absenceByStaff[shift.staff_id] || []).some((a) => a.start <= date && a.end >= date);
+  };
   const startWeekday = (firstDay.getDay() + 6) % 7;
   const daysInMonth = lastDay.getDate();
   let calendarCells = '';
@@ -759,11 +1045,11 @@ async function renderShifts() {
     const dateStr = `${year}-${shiftPad(month)}-${shiftPad(day)}`;
     const dayShifts = rows.filter((s) => String(s.shift_date).slice(0, 10) === dateStr);
     calendarCells += `<div class="cal-day"><div class="cal-num">${day}</div>${dayShifts
-      .map((s) => `<div class="cal-shift">${esc(s.staff_last_name)} ${esc(String(s.start_time).slice(0, 5))}</div>`)
+      .map((s) => `<div class="cal-shift">${esc(s.staff_last_name)} ${esc(String(s.start_time).slice(0, 5))}${isAbsent(s) ? ' <span class="absence-conflict">⚠</span>' : ''}</div>`)
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Dienstplan</h2><button class="primary" id="btn-add">+ Neue Schicht</button></div>
+    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
     <div class="page-header">
       <button class="secondary" id="cal-prev">«</button>
       <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
@@ -776,7 +1062,7 @@ async function renderShifts() {
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.shift_date) },
-        { label: 'Mitarbeiter/in', render: (r) => esc(`${r.staff_last_name}, ${r.staff_first_name}`) },
+        { label: 'Mitarbeiter/in', render: (r) => esc(`${r.staff_last_name}, ${r.staff_first_name}`) + (isAbsent(r) ? ' <span class="badge cancel">Abwesend</span>' : '') },
         { label: 'Von', render: (r) => esc(String(r.start_time).slice(0, 5)) },
         { label: 'Bis', render: (r) => esc(String(r.end_time).slice(0, 5)) },
         { label: 'Schicht', render: (r) => esc(label(SHIFT_LABELS, r.shift_type)) },
@@ -784,7 +1070,27 @@ async function renderShifts() {
         { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: true }) },
       ],
       rows,
+    )}
+    <h3 style="margin-top:1.5rem">Abwesenheiten im Zeitraum</h3>
+    ${tableHTML(
+      [
+        { label: 'Mitarbeiter/in', render: (a) => esc(`${a.staff_last_name}, ${a.staff_first_name}`) },
+        { label: 'Art', render: (a) => esc(label(ABSENCE_LABELS, a.type)) },
+        { label: 'Von', render: (a) => formatDate(a.start_date) },
+        { label: 'Bis', render: (a) => formatDate(a.end_date) },
+        { label: 'Notiz', render: (a) => esc(a.note || '–') },
+      ],
+      absences,
+      'Keine Abwesenheiten im Zeitraum.',
     )}`;
+  document.querySelector('#btn-ics').onclick = async () => {
+    try {
+      const ics = await fetchText('/api/shifts/calendar.ics?from=' + from + '&to=' + to);
+      await saveTextFile('dienstplan.ics', ics);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-add').onclick = () =>
     formModal('Neue Schicht', shiftFields, { shift_date: today(), shift_type: 'FRUEH' }, async (data) => {
       await api('/api/shifts', { method: 'POST', body: data });
@@ -1626,7 +1932,9 @@ async function renderAudit() {
 
 /* ---------- Einstellungen ---------- */
 
-function renderSettings() {
+async function renderSettings() {
+  const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
+  const backups = isGF ? await api('/api/backup/list').catch(() => []) : [];
   const roleLabel = ROLE_LABELS[state.user?.role] || '';
   const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#content').innerHTML = `
@@ -1648,7 +1956,19 @@ function renderSettings() {
     <h3>Backup &amp; Wiederherstellung</h3>
     <button class="secondary" id="btn-backup">Backup erstellen (JSON)</button>
     <div style="margin-top:0.8rem"><input type="file" id="backup-file" accept=".json" /></div>
-    <button class="secondary" id="btn-restore" style="margin-top:0.5rem">Backup wiederherstellen</button>` : ''}`;
+    <button class="secondary" id="btn-restore" style="margin-top:0.5rem">Backup wiederherstellen</button>
+    <h3 style="margin-top:1rem">Automatisches Backup</h3>
+    <p class="subtitle">Täglich automatisch erstellt. Es werden die letzten 5 Stände behalten.</p>
+    ${tableHTML(
+      [
+        { label: 'Datei', render: (b) => esc(b.name) },
+        { label: 'Erstellt', render: (b) => esc(new Date(b.created_at).toLocaleString('de-DE')) },
+        { label: 'Größe', render: (b) => esc(`${(b.size / 1024).toFixed(1)} KB`) },
+        { label: '', className: 'actions', render: (b) => `<button class="secondary small dl" data-id="${esc(b.name)}">Herunterladen</button>` },
+      ],
+      backups,
+      'Noch keine automatischen Backups.',
+    )}` : ''}`;
   document.querySelector('#settings-form').onsubmit = (event) => {
     event.preventDefault();
     const serverUrl = event.target.serverUrl.value.trim().replace(/\/+$/, '');
@@ -1694,6 +2014,16 @@ function renderSettings() {
       }
     };
   }
+  document.querySelectorAll('#content button.dl').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        const json = await fetchText('/api/backup/file/' + encodeURIComponent(btn.dataset.id));
+        await saveTextFile(btn.dataset.id, json);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
   const restoreBtn = document.querySelector('#btn-restore');
   if (restoreBtn) {
     restoreBtn.onclick = async () => {
