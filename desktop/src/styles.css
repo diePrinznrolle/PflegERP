@@ -388,19 +388,27 @@ td.actions button {
 
 /* Update-Hinweis */
 .update-banner {
-  position: fixed;
-  top: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
   background: #fff;
-  border: 1px solid #16324f;
+  color: #16324f;
   border-radius: 8px;
-  padding: 0.8rem 1.2rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  z-index: 30;
+  padding: 0.8rem;
+  margin-bottom: 0.8rem;
   display: flex;
-  gap: 0.8rem;
-  align-items: center;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.update-banner .update-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.update-banner .update-progress {
+  font-size: 0.8rem;
+  color: #4a6a8a;
 }
 
 .version-corner {

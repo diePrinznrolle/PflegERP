@@ -324,27 +324,72 @@ const emptyAuditRow = `<div class="item-row">
 /* ---------- Updates ---------- */
 
 const APP_VERSION = '1.0';
+let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
   if (state.user?.role === 'KUNDE') return;
+  if (window.pflegerp?.checkUpdates) {
+    registerUpdateListener();
+    await window.pflegerp.checkUpdates();
+    return;
+  }
   try {
     const res = await api('/api/updates/check?current=' + encodeURIComponent(APP_VERSION));
-    if (res.updateAvailable) showUpdateBanner(res);
+    if (res.updateAvailable) {
+      renderUpdateBanner({ status: 'available', version: res.serverVersion, downloadUrl: res.downloadUrl });
+    }
   } catch {
     // Update-Prüfung fehlgeschlagen
   }
 }
 
-function showUpdateBanner(info) {
-  if (document.querySelector('#update-banner')) return;
-  const banner = document.createElement('div');
-  banner.id = 'update-banner';
-  banner.className = 'update-banner';
-  banner.innerHTML = `<strong>Update verfügbar (Version ${esc(info.serverVersion)}):</strong>
-    <button class="primary small" id="update-download">Update herunterladen</button>
-    <button class="secondary small" id="update-later">Später</button>`;
-  document.body.appendChild(banner);
-  banner.querySelector('#update-download').onclick = () => openUpdateUrl(info.downloadUrl);
+function registerUpdateListener() {
+  if (updateStateListenerRegistered) return;
+  updateStateListenerRegistered = true;
+  window.pflegerp.onUpdateState((update) => {
+    if (update.status === 'up-to-date') {
+      document.querySelector('#update-banner')?.remove();
+      return;
+    }
+    if (update.status === 'error') return;
+    renderUpdateBanner(update);
+  });
+}
+
+function renderUpdateBanner(update) {
+  const sidebar = document.querySelector('#sidebar');
+  const userBox = document.querySelector('#user-box');
+  if (!sidebar || !userBox || state.user?.role === 'KUNDE') return;
+  let banner = document.querySelector('#update-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'update-banner';
+    banner.className = 'update-banner';
+    sidebar.insertBefore(banner, userBox);
+  }
+  const version = esc(update.version || '');
+  if (update.status === 'downloading') {
+    banner.innerHTML = `<strong>Update (Version ${version}) wird im Hintergrund heruntergeladen …</strong>
+      <div class="update-progress">${esc(String(update.percent ?? 0))}%</div>`;
+    return;
+  }
+  if (update.status === 'downloaded') {
+    banner.innerHTML = `<strong>Update (Version ${version}) ist fertig heruntergeladen.</strong>
+      <div>Bitte starte das Programm neu, um das Update zu installieren.</div>
+      <div class="update-actions">
+        <button class="primary small" id="update-restart">Neu starten &amp; installieren</button>
+        <button class="secondary small" id="update-later">Später</button>
+      </div>`;
+    banner.querySelector('#update-restart').onclick = () => window.pflegerp?.installUpdate();
+    banner.querySelector('#update-later').onclick = () => banner.remove();
+    return;
+  }
+  banner.innerHTML = `<strong>Update verfügbar (Version ${version}):</strong>
+    <div class="update-actions">
+      <button class="primary small" id="update-download">Update herunterladen</button>
+      <button class="secondary small" id="update-later">Später</button>
+    </div>`;
+  banner.querySelector('#update-download').onclick = () => openUpdateUrl(update.downloadUrl);
   banner.querySelector('#update-later').onclick = () => banner.remove();
 }
 
@@ -1544,10 +1589,20 @@ function renderSettings() {
   if (checkUpdatesBtn) {
     checkUpdatesBtn.onclick = async () => {
       if (state.user?.role === 'KUNDE') return;
+      if (window.pflegerp?.checkUpdates) {
+        registerUpdateListener();
+        const res = await window.pflegerp.checkUpdates();
+        if (res.error) toast(res.error);
+        else if (!res.updateAvailable) toast('Du hast die aktuellste Version.');
+        return;
+      }
       try {
         const res = await api('/api/updates/check?current=' + encodeURIComponent(APP_VERSION));
-        if (res.updateAvailable) showUpdateBanner(res);
-        else toast('Du hast die aktuellste Version.');
+        if (res.updateAvailable) {
+          renderUpdateBanner({ status: 'available', version: res.serverVersion, downloadUrl: res.downloadUrl });
+        } else {
+          toast('Du hast die aktuellste Version.');
+        }
       } catch (error) {
         toast(error.message);
       }
