@@ -23,11 +23,16 @@ auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.
 
 ## Module
 
-- **Dashboard** – Kennzahlen auf einen Blick
-- **Bewohner-/Patientenakte** – Stammdaten, Diagnosen, Notfallkontakte
-- **Personal & Dienstplanung** – Mitarbeiterstammdaten und Schichtplanung
+- **Dashboard** – Kennzahlen, Ampel und Geburtstage auf einen Blick
+- **Bewohner-/Patientenakte** – Stammdaten, Notfalldaten, Vitalwerte, Historie und Checklisten
+- **Belegungsplan** – Zimmer und Betten farblich zuordnen
+- **Essensplan** – Mahlzeiten und Essensbestellungen
+- **Besucherprotokoll & Aktivitäten** – Besuche und Beschäftigungsangebote
+- **Personal & Dienstplanung** – Mitarbeiterstammdaten, Urlaubssaldo und Schichtplanung
 - **Pflegedokumentation** – Pflegeverläufe, Medikation, Hygiene, Beobachtungen
-- **Abrechnung & Finanzen** – Rechnungen mit Positionen, Steuersatz und Status
+- **Nachrichten & Notizblock** – interne Nachrichten und persönliche Notizen
+- **Abrechnung & Finanzen** – Rechnungen, Mahnungen und Buchhaltungs-Export
+- **Schlüssel & Zubehör** – Verwaltung von Schlüsseln und Geräten
 - **Qualitätsmanagement** – Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte
 - **Benutzer & Rollen** – Geschäftsführung, Verwaltung, Pflegekraft
 
