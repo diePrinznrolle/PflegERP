@@ -3,6 +3,7 @@ import { requireAuth, SessionUser } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
+import { logResidentHistory } from '../history';
 
 export const documentationRouter = Router();
 
@@ -74,6 +75,7 @@ documentationRouter.post(
        RETURNING *`,
       keys.map((key) => data[key]),
     );
+    await logResidentHistory(Number(data.resident_id), 'DOCUMENTATION_CREATED', String(data.title), res.locals.user);
     res.status(201).json(rows[0]);
   }),
 );
@@ -85,8 +87,15 @@ documentationRouter.put(
     if (req.body.category && !CATEGORIES.includes(req.body.category)) {
       throw new HttpError(400, 'Ungültige Kategorie.');
     }
-    const updated = await updateRow('documentation_entries', id, pick(req.body, ENTRY_FIELDS));
-    if (!updated) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
+    const existing = await queryOne('SELECT * FROM documentation_entries WHERE id = $1', [id]);
+    if (!existing) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
+    await updateRow('documentation_entries', id, pick(req.body, ENTRY_FIELDS));
+    await logResidentHistory(
+      Number(existing.resident_id),
+      'DOCUMENTATION_UPDATED',
+      String(existing.title),
+      res.locals.user,
+    );
     res.json(await queryOne('SELECT * FROM documentation_entries WHERE id = $1', [id]));
   }),
 );
@@ -94,10 +103,16 @@ documentationRouter.put(
 documentationRouter.delete(
   '/:id',
   asyncHandler(async (req, res) => {
-    const rows = await query('DELETE FROM documentation_entries WHERE id = $1 RETURNING id', [
-      Number(req.params.id),
-    ]);
-    if (rows.length === 0) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
+    const id = Number(req.params.id);
+    const existing = await queryOne('SELECT * FROM documentation_entries WHERE id = $1', [id]);
+    if (!existing) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
+    await query('DELETE FROM documentation_entries WHERE id = $1', [id]);
+    await logResidentHistory(
+      Number(existing.resident_id),
+      'DOCUMENTATION_DELETED',
+      String(existing.title),
+      res.locals.user,
+    );
     res.json({ ok: true });
   }),
 );

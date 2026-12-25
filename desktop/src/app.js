@@ -20,7 +20,9 @@ function applyTheme(theme) {
   localStorage.setItem('pflegerp.theme', theme);
 }
 
-document.body.dataset.theme = localStorage.getItem('pflegerp.theme') || 'light';
+const savedTheme = localStorage.getItem('pflegerp.theme');
+document.body.dataset.theme =
+  savedTheme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 
 const ROLE_LABELS = {
   GESCHAEFTSFUEHRUNG: 'Geschäftsführung',
@@ -51,6 +53,8 @@ const CATEGORY_LABELS = {
 };
 
 const SHIFT_LABELS = { FRUEH: 'Früh', SPAET: 'Spät', NACHT: 'Nacht' };
+
+const REPEAT_LABELS = { DAILY: 'Täglich', WEEKLY: 'Wöchentlich', MONTHLY: 'Monatlich', YEARLY: 'Jährlich' };
 
 function esc(value) {
   return String(value ?? '').replace(
@@ -135,16 +139,61 @@ async function saveTextFile(filename, content) {
   toast('Datei heruntergeladen: ' + filename);
 }
 
+async function printHtmlFile(filename, html) {
+  if (window.pflegerp?.printHtml) {
+    const result = await window.pflegerp.printHtml(filename, html);
+    if (result?.saved) toast('PDF gespeichert: ' + result.filePath);
+    return;
+  }
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    toast('Druck ist in diesem Browser nicht möglich.');
+    return;
+  }
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
 /* ---------- Tabellen ---------- */
 
 function tableHTML(columns, rows, emptyText = 'Keine Einträge vorhanden.') {
   if (!rows.length) return `<p>${esc(emptyText)}</p>`;
-  const head = columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
+  const head = columns
+    .map((c, index) => `<th${c.label ? ` data-sort-index="${index}" style="cursor:pointer"` : ''}>${esc(c.label)}</th>`)
+    .join('');
   const body = rows
     .map((row) => `<tr>${columns.map((c) => `<td${c.className ? ` class="${c.className}"` : ''}>${c.render(row)}</td>`).join('')}</tr>`)
     .join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
+
+function tableSortValue(text) {
+  const value = text.trim();
+  const date = value.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+  if (date) return `${date[3]}-${date[2]}-${date[1]}`;
+  return value.toLowerCase();
+}
+
+document.addEventListener('click', (event) => {
+  const header = event.target.closest('th[data-sort-index]');
+  if (!header) return;
+  const table = header.closest('table');
+  const index = Number(header.dataset.sortIndex);
+  const direction = header.dataset.direction === 'asc' ? 'desc' : 'asc';
+  table.querySelectorAll('th').forEach((cell) => delete cell.dataset.direction);
+  header.dataset.direction = direction;
+  const body = table.tBodies[0];
+  const rows = [...body.rows];
+  rows.sort((a, b) => {
+    const left = tableSortValue(a.cells[index]?.textContent || '');
+    const right = tableSortValue(b.cells[index]?.textContent || '');
+    const result = left.localeCompare(right, 'de', { numeric: true });
+    return direction === 'asc' ? result : -result;
+  });
+  rows.forEach((row) => body.appendChild(row));
+});
 
 function actionsHTML(id, { edit = true, remove = false, extra = '' } = {}) {
   return `
@@ -153,7 +202,7 @@ function actionsHTML(id, { edit = true, remove = false, extra = '' } = {}) {
     ${remove ? `<button class="danger small delete" data-id="${id}">Löschen</button>` : ''}`;
 }
 
-function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
+function bindActions(rows, { onEdit, onDelete, onExtra, deleteConfirm = 'Eintrag wirklich löschen?' } = {}) {
   const content = document.querySelector('#content');
   const byId = (btn) => rows.find((row) => row.id === Number(btn.dataset.id));
   content.querySelectorAll('button.edit').forEach((btn) => {
@@ -161,7 +210,7 @@ function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
   });
   content.querySelectorAll('button.delete').forEach((btn) => {
     btn.onclick = async () => {
-      if (!confirm('Eintrag wirklich löschen?')) return;
+      if (!confirm(deleteConfirm)) return;
       try {
         await onDelete(byId(btn));
         toast('Eintrag gelöscht.');
@@ -173,7 +222,7 @@ function bindActions(rows, { onEdit, onDelete, onExtra } = {}) {
   });
   if (onExtra) {
     content.querySelectorAll('button.extra').forEach((btn) => {
-      btn.onclick = () => onExtra(byId(btn));
+      btn.onclick = () => onExtra(byId(btn), btn);
     });
   }
 }
@@ -334,7 +383,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '1.4';
+const APP_VERSION = '2.0';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -423,12 +472,114 @@ function showLogin() {
   if (rememberInput) rememberInput.checked = localStorage.getItem('pflegerp.rememberMe') !== 'false';
 }
 
+function showPasswordChangeRequired() {
+  document.querySelector('#nav').innerHTML = '';
+  document.querySelector('#user-box').innerHTML = '';
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Passwort ändern</h2></div>
+    <p>Bei deinem ersten Login musst du ein eigenes Passwort setzen, bevor du PflegERP verwenden kannst.</p>
+    <form id="required-password-form" style="max-width:420px">
+      <label>Aktuelles Passwort<input name="current_password" type="password" required /></label>
+      <label>Neues Passwort<input name="new_password" type="password" required minlength="8" /></label>
+      <label>Neues Passwort wiederholen<input name="confirm_password" type="password" required /></label>
+      <p class="error" id="required-password-error"></p>
+      <button type="submit" class="primary">Passwort ändern</button>
+    </form>`;
+  const form = document.querySelector('#required-password-form');
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const errorEl = document.querySelector('#required-password-error');
+    errorEl.textContent = '';
+    const currentPassword = form.current_password.value;
+    const newPassword = form.new_password.value;
+    if (newPassword.length < 8) {
+      errorEl.textContent = 'Neues Passwort muss mindestens 8 Zeichen haben.';
+      return;
+    }
+    if (newPassword !== form.confirm_password.value) {
+      errorEl.textContent = 'Die neuen Passwörter stimmen nicht überein.';
+      return;
+    }
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      });
+      state.user = { ...state.user, must_change_password: false };
+      if (localStorage.getItem('pflegerp.rememberMe') === 'false') {
+        sessionStorage.setItem('pflegerp.user', JSON.stringify(state.user));
+      } else {
+        localStorage.setItem('pflegerp.user', JSON.stringify(state.user));
+      }
+      toast('Passwort geändert. Du kannst jetzt PflegERP verwenden.');
+      showApp();
+    } catch (error) {
+      errorEl.textContent = error.message;
+    }
+  };
+}
+
+function passwordStrength(password) {
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+  return ['sehr schwach', 'schwach', 'mittel', 'gut', 'stark'][Math.min(score, 4)];
+}
+
+document.addEventListener('input', (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.name !== 'new_password') return;
+  const form = input.closest('form');
+  let strength = form.querySelector('.password-strength');
+  if (!strength) {
+    strength = document.createElement('div');
+    strength.className = 'password-strength subtitle';
+    input.after(strength);
+  }
+  strength.textContent = input.value ? `Passwort-Stärke: ${passwordStrength(input.value)}` : '';
+});
+
+const APP_CHANGELOG = [
+  'Notfalldaten und Aktenprüfung in der Bewohnerakte',
+  'Auffällige Vitalwerte werden markiert',
+  'Eigenes Passwort ändern und Passwort-Zwang beim ersten Login',
+  'Gesamtexport, Archivieren und Änderungshistorie pro Bewohner',
+  'Druckansicht und PDF für Bewohnerakte und Dienstplan',
+  'Wiederkehrende Aufgaben und Aufgaben-Zuweisung',
+  'Globale Suche, Belegungsplan und Essensplan',
+  'Aufnahme- und Austritts-Checklisten',
+  'Interne Nachrichten und persönlicher Notizblock',
+  'Berichte mit Diagrammen, Mahnungen und Wochenbericht',
+];
+
+function showWhatsNewIfNeeded() {
+  if (localStorage.getItem('pflegerp.seenVersion') === APP_VERSION) return;
+  localStorage.setItem('pflegerp.seenVersion', APP_VERSION);
+  const modal = document.querySelector('#modal');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>Was ist neu in PflegERP ${esc(APP_VERSION)}?</h2>
+      <ul>${APP_CHANGELOG.map((entry) => `<li>${esc(entry)}</li>`).join('')}</ul>
+      <div class="form-actions"><button type="button" class="primary" id="modal-cancel">Verstanden</button></div>
+    </div>`;
+  modal.classList.add('visible');
+  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+}
+
 function showApp() {
   document.querySelector('#login-view').classList.add('hidden');
   document.querySelector('#app-view').classList.remove('hidden');
+  if (state.user?.must_change_password) {
+    showPasswordChangeRequired();
+    return;
+  }
   renderNav();
   navigate(state.user?.role === 'KUNDE' ? 'residents' : 'dashboard');
   checkForUpdates();
+  showWhatsNewIfNeeded();
 }
 
 function logout() {
@@ -447,7 +598,13 @@ function logout() {
 
 const MODULES = [
   { id: 'dashboard', label: 'Dashboard', render: renderDashboard },
+  { id: 'messages', label: 'Nachrichten', render: renderMessages },
+  { id: 'notes', label: 'Notizblock', render: renderNotes },
   { id: 'residents', label: 'Bewohnerakte', render: renderResidents },
+  { id: 'occupancy', label: 'Belegungsplan', render: renderOccupancy },
+  { id: 'meals', label: 'Essensplan', render: renderMeals },
+  { id: 'visitors', label: 'Besucherprotokoll', render: renderVisitors },
+  { id: 'activities', label: 'Aktivitäten', render: renderActivities },
   { id: 'staff', label: 'Personal', render: renderStaff },
   { id: 'shifts', label: 'Dienstplan', render: renderShifts },
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation },
@@ -457,6 +614,7 @@ const MODULES = [
   { id: 'notifications', label: 'Benachrichtigungen', render: renderNotifications },
   { id: 'invoices', label: 'Abrechnung', render: renderInvoices },
   { id: 'reports', label: 'Berichte', render: renderReports },
+  { id: 'assets', label: 'Schlüssel & Zubehör', render: renderAssets },
   { id: 'qm', label: 'Qualitätsmanagement', render: renderQM },
   { id: 'users', label: 'Benutzer', render: renderUsers, roles: ['GESCHAEFTSFUEHRUNG'] },
   { id: 'audit', label: 'Protokolle', render: renderAudit, roles: ['GESCHAEFTSFUEHRUNG'] },
@@ -466,11 +624,11 @@ const MODULES = [
 let currentView = 'dashboard';
 
 const NAV_CATEGORIES = [
-  { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications'] },
-  { id: 'care', label: 'Bewohner & Pflege', modules: ['residents', 'documentation', 'templates', 'attachments'] },
+  { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications', 'messages', 'notes'] },
+  { id: 'care', label: 'Bewohner & Pflege', modules: ['residents', 'occupancy', 'meals', 'visitors', 'activities', 'documentation', 'templates', 'attachments'] },
   { id: 'staff', label: 'Personal & Planung', modules: ['staff', 'shifts'] },
-  { id: 'management', label: 'Verwaltung & Finanzen', modules: ['invoices', 'reports'] },
-  { id: 'quality', label: 'Qualität & System', modules: ['qm', 'audit', 'users'] },
+  { id: 'management', label: 'Verwaltung & Finanzen', modules: ['invoices', 'reports', 'assets'] },
+  { id: 'quality', label: 'Qualität & System', modules: ['qm', 'users', 'audit'] },
 ];
 
 function isModuleVisible(mod) {
@@ -479,23 +637,22 @@ function isModuleVisible(mod) {
   return true;
 }
 
+let expandedCategoryId = null;
+let expandedCategoryInitialized = false;
+
 function getExpandedCategories() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('pflegerp.navExpanded') || 'null');
-    if (saved && typeof saved === 'object') return saved;
-  } catch {
-    // Kein gespeicherter Zustand
+  if (!expandedCategoryInitialized) {
+    const cat = NAV_CATEGORIES.find((category) => category.modules.includes(currentView));
+    expandedCategoryId = cat ? cat.id : null;
+    expandedCategoryInitialized = true;
   }
-  const initial = {};
-  const cat = NAV_CATEGORIES.find((c) => c.modules.includes(currentView));
-  if (cat) initial[cat.id] = true;
-  return initial;
+  return expandedCategoryId ? { [expandedCategoryId]: true } : {};
 }
 
 function toggleCategory(id) {
   const expanded = getExpandedCategories();
-  expanded[id] = !expanded[id];
-  localStorage.setItem('pflegerp.navExpanded', JSON.stringify(expanded));
+  expandedCategoryId = expanded[id] ? null : id;
+  expandedCategoryInitialized = true;
   renderNav();
 }
 
@@ -564,13 +721,10 @@ function renderNav() {
 
 async function navigate(view) {
   currentView = view;
-  const cat = NAV_CATEGORIES.find((c) => c.modules.includes(view));
+  const cat = NAV_CATEGORIES.find((category) => category.modules.includes(view));
   if (cat) {
-    const expanded = getExpandedCategories();
-    if (!expanded[cat.id]) {
-      expanded[cat.id] = true;
-      localStorage.setItem('pflegerp.navExpanded', JSON.stringify(expanded));
-    }
+    expandedCategoryId = cat.id;
+    expandedCategoryInitialized = true;
   }
   renderNav();
   const mod = MODULES.find((m) => m.id === view);
@@ -622,9 +776,11 @@ document.querySelector('#login-form').onsubmit = async (event) => {
 /* ---------- Dashboard ---------- */
 
 async function renderDashboard() {
-  const d = await api('/api/dashboard');
+  const [d, birthdays] = await Promise.all([api('/api/dashboard'), api('/api/dashboard/birthdays')]);
   const card = (labelText, value) =>
     `<div class="card"><div class="value">${esc(value)}</div><div class="label">${esc(labelText)}</div></div>`;
+  const statusCard = (labelText, count) =>
+    `<div class="card"><div class="value"><span class="badge ${count ? 'cancel' : 'done'}">${esc(count)}</span></div><div class="label">${esc(labelText)}</div></div>`;
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Dashboard</h2></div>
     <div class="cards">
@@ -634,7 +790,19 @@ async function renderDashboard() {
       ${card('Offene Rechnungen', d.openInvoices.count)}
       ${card('Offener Rechnungsbetrag', euro(d.openInvoices.amount_open))}
       ${card('Offene QM-Ziele', d.openGoals.count)}
+      ${statusCard('Fällige Aufgaben', d.openTasks?.count ?? 0)}
+      ${statusCard('Überfällige Rechnungen', d.overdueInvoices?.count ?? 0)}
     </div>
+    <h3>Geburtstage &amp; Jubiläen (nächste 30 Tage)</h3>
+    ${tableHTML(
+      [
+        { label: 'Art', render: (row) => esc(row.type) },
+        { label: 'Name', render: (row) => esc(row.name) },
+        { label: 'In', render: (row) => esc(row.days === 0 ? 'heute' : `in ${row.days} Tagen`) },
+      ],
+      birthdays,
+      'Keine anstehenden Geburtstage oder Jubiläen.',
+    )}
     <h3>Letzte Dokumentation</h3>
     ${tableHTML(
       [
@@ -660,24 +828,57 @@ const residentFields = [
   { name: 'diagnosis', label: 'Diagnose' },
   { name: 'emergency_contact_name', label: 'Notfallkontakt (Name)' },
   { name: 'emergency_contact_phone', label: 'Notfallkontakt (Telefon)' },
+  { name: 'emergency_notes', label: 'Notfallhinweise', type: 'textarea' },
+  { name: 'allergies', label: 'Allergien (oder „keine“)' },
   { name: 'admission_date', label: 'Aufnahmedatum', type: 'date' },
   { name: 'active', label: 'Aktiv', type: 'checkbox' },
   { name: 'notes', label: 'Notizen', type: 'textarea' },
 ];
 
+const HISTORY_LABELS = {
+  CREATED: 'Bewohner/in angelegt',
+  UPDATED: 'Stammdaten bearbeitet',
+  ARCHIVED: 'Archiviert',
+  UNARCHIVED: 'Wiederhergestellt',
+  DELETED: 'Endgültig gelöscht',
+  VITAL_CREATED: 'Vitalwerte erfasst',
+  VITAL_UPDATED: 'Vitalwerte bearbeitet',
+  VITAL_DELETED: 'Vitalwerte gelöscht',
+  DOCUMENTATION_CREATED: 'Dokumentation erstellt',
+  DOCUMENTATION_UPDATED: 'Dokumentation bearbeitet',
+  DOCUMENTATION_DELETED: 'Dokumentation gelöscht',
+};
+
+let residentsShowArchived = false;
+
 async function renderResidents() {
-  const rows = await api('/api/residents');
+  const rows = await api(residentsShowArchived ? '/api/residents?archived=true' : '/api/residents');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> ${state.user?.role === 'KUNDE' ? '' : '<button class="secondary" id="btn-import">CSV-Import</button>'} <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> ${state.user?.role === 'KUNDE' ? '' : '<button class="secondary" id="btn-import">CSV-Import</button>'} ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''}<button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
     ${tableHTML(
       [
+        {
+          label: '',
+          render: (r) => `<input type="checkbox" class="resident-select" data-id="${r.id}" aria-label="Auswählen" />`,
+        },
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Geburtsdatum', render: (r) => formatDate(r.birth_date) },
         { label: 'Diagnose', render: (r) => esc(r.diagnosis || '–') },
         { label: 'Telefon', render: (r) => esc(r.phone || '–') },
         { label: 'Notfallkontakt', render: (r) => esc(r.emergency_contact_name ? `${r.emergency_contact_name} (${r.emergency_contact_phone || 'o. Tel.'})` : '–') },
-        { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
-        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: state.user?.role === 'GESCHAEFTSFUEHRUNG', extra: state.user?.role === 'KUNDE' ? '' : `<button class="secondary small extra" data-id="${r.id}">Akte</button>` }) },
+        { label: 'Status', render: (r) => (r.archived_at ? '<span class="badge cancel">Archiviert</span>' : r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
+        {
+          label: '',
+          className: 'actions',
+          render: (r) => {
+            const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
+            const archiveAction = isGF
+              ? `<button class="secondary small extra" data-id="${r.id}" data-action="${r.archived_at ? 'unarchive' : 'archive'}">${r.archived_at ? 'Wiederherstellen' : 'Archivieren'}</button>`
+              : '';
+            const detailAction = state.user?.role === 'KUNDE' ? '' : `<button class="secondary small extra" data-id="${r.id}">Akte</button>`;
+            return actionsHTML(r.id, { remove: isGF, extra: detailAction + archiveAction });
+          },
+        },
       ],
       rows,
     )}`;
@@ -689,6 +890,27 @@ async function renderResidents() {
       toast(error.message);
     }
   };
+  document.querySelector('#btn-archived').onclick = () => {
+    residentsShowArchived = !residentsShowArchived;
+    navigate('residents');
+  };
+  const bulkArchiveBtn = document.querySelector('#btn-bulk-archive');
+  if (bulkArchiveBtn) {
+    bulkArchiveBtn.onclick = async () => {
+      const ids = [...document.querySelectorAll('.resident-select:checked')].map((input) => Number(input.dataset.id));
+      if (!ids.length) {
+        toast('Bitte zuerst Bewohner auswählen.');
+        return;
+      }
+      try {
+        await Promise.all(ids.map((id) => api(`/api/residents/${id}/archive`, { method: 'POST' })));
+        toast(`${ids.length} Bewohner archiviert.`);
+        navigate('residents');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
   const importBtn = document.querySelector('#btn-import');
   if (importBtn) importBtn.onclick = () => {
     const input = document.createElement('input');
@@ -709,8 +931,8 @@ async function renderResidents() {
   };
   document.querySelector('#btn-add').onclick = () =>
     formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
-      await api('/api/residents', { method: 'POST', body: data });
-      toast('Bewohner/in angelegt.');
+      const result = await api('/api/residents', { method: 'POST', body: data });
+      toast(result.warning || 'Bewohner/in angelegt.');
       navigate('residents');
     });
   bindActions(rows, {
@@ -721,11 +943,26 @@ async function renderResidents() {
         navigate('residents');
       }),
     onDelete: (row) => api(`/api/residents/${row.id}`, { method: 'DELETE' }),
-    onExtra: (row) => showResidentDetail(row.id),
+    onExtra: async (row, btn) => {
+      if (btn.dataset.action === 'archive') {
+        await api(`/api/residents/${row.id}/archive`, { method: 'POST' });
+        toast('Bewohner/in archiviert.');
+        navigate('residents');
+        return;
+      }
+      if (btn.dataset.action === 'unarchive') {
+        await api(`/api/residents/${row.id}/unarchive`, { method: 'POST' });
+        toast('Bewohner/in wiederhergestellt.');
+        navigate('residents');
+        return;
+      }
+      showResidentDetail(row.id);
+    },
+    deleteConfirm: 'Bewohner/in wirklich endgültig löschen? Alle zugehörigen Daten werden dabei gelöscht. Archivieren ist die bessere Option, wenn die Daten erhalten bleiben sollen.',
   });
 }
 
-function showImportPreview(csv, preview) {
+function showImportPreview(csv, preview, kind = 'residents') {
   const modal = document.querySelector('#modal');
   modal.innerHTML = `
     <div class="modal-box">
@@ -743,10 +980,10 @@ function showImportPreview(csv, preview) {
   if (confirmBtn) {
     confirmBtn.onclick = async () => {
       try {
-        const result = await api('/api/import/residents/confirm', { method: 'POST', body: { csv } });
+        const result = await api(`/api/import/${kind}/confirm`, { method: 'POST', body: { csv } });
         modal.classList.remove('visible');
-        toast(`${result.imported} Bewohner importiert.${result.errors.length ? ` ${result.errors.length} Hinweis(se).` : ''}`);
-        navigate('residents');
+        toast(`${result.imported} Einträge importiert.${result.errors.length ? ` ${result.errors.length} Hinweis(se).` : ''}`);
+        navigate(kind === 'staff' ? 'staff' : 'residents');
       } catch (error) {
         toast(error.message);
       }
@@ -761,16 +998,58 @@ async function showResidentDetail(id) {
     toast('Bewohner/in nicht gefunden.');
     return;
   }
-  const [vitals, entries] = await Promise.all([
+  const [vitals, entries, history, completeness, admission, customFields, discharge] = await Promise.all([
     api('/api/vital-signs?resident_id=' + id),
     api('/api/documentation?resident_id=' + id),
+    api(`/api/residents/${id}/history`),
+    api(`/api/residents/${id}/completeness`),
+    state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/admission/${id}`),
+    state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/custom-fields?resident_id=${id}`),
+    state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/discharge/${id}`),
   ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header">
       <h2>${esc(resident.last_name)}, ${esc(resident.first_name)}</h2>
-      <button class="secondary" id="btn-back">← Zurück</button>
+      <div>
+        <button class="secondary" id="btn-back">← Zurück</button>
+        <button class="secondary" id="btn-print-resident">Drucken / PDF</button>
+        <button class="secondary" id="btn-export-resident">Gesamtexport</button>
+      </div>
     </div>
     <p class="subtitle">Geburtsdatum: ${esc(formatDate(resident.birth_date))}${resident.diagnosis ? ' · Diagnose: ' + esc(resident.diagnosis) : ''}</p>
+    <div class="emergency-box">
+      <h3>Notfalldaten</h3>
+      <p><strong>Notfallkontakt:</strong> ${esc(resident.emergency_contact_name || '–')}</p>
+      <p><strong>Notfalltelefon:</strong> ${esc(resident.emergency_contact_phone || '–')}</p>
+      <p><strong>Allergien:</strong> ${esc(resident.allergies || '–')}</p>
+      <p><strong>Notfallhinweise:</strong> ${esc(resident.emergency_notes || '–')}</p>
+    </div>
+    <div class="completeness ${completeness.complete ? 'ok' : 'missing'}">
+      <strong>Aktenprüfung:</strong>
+      ${completeness.complete ? 'Alle wichtigen Angaben sind vorhanden.' : 'Fehlt: ' + esc(completeness.missing.join(', '))}
+    </div>
+    ${state.user?.role === 'KUNDE' ? '' : `<h3>Aufnahme-Checkliste</h3>
+    <div id="admission-checklist">
+      ${admission.map((item) => `<label class="checkbox-label"><input type="checkbox" class="admission-item" data-item="${esc(item.item)}" ${item.done ? 'checked' : ''} /> ${esc(item.item)}</label>`).join('')}
+    </div>`}
+    ${state.user?.role === 'KUNDE' ? '' : `<h3>Zusatzfelder</h3>
+    <div id="custom-fields">
+      ${customFields
+        .map(
+          (field) => `<div class="item-row custom-field-row">
+            <input class="custom-label" type="text" value="${esc(field.label)}" placeholder="Bezeichnung" />
+            <input class="custom-value" type="text" value="${esc(field.value ?? '')}" placeholder="Wert" />
+            <button type="button" class="danger small remove-custom-field">×</button>
+          </div>`,
+        )
+        .join('')}
+    </div>
+    <button type="button" class="secondary small" id="btn-add-custom-field">+ Feld</button>
+    <button type="button" class="secondary small" id="btn-save-custom-fields">Zusatzfelder speichern</button>`}
+    ${state.user?.role === 'KUNDE' ? '' : `<h3>Austritts-Checkliste</h3>
+    <div id="discharge-checklist">
+      ${discharge.map((item) => `<label class="checkbox-label"><input type="checkbox" class="discharge-item" data-item="${esc(item.item)}" ${item.done ? 'checked' : ''} /> ${esc(item.item)}</label>`).join('')}
+    </div>`}
     <h3>Vitalwerte</h3>
     <button class="primary small" id="btn-vital-add">+ Messung erfassen</button>
     <div id="vital-charts" style="margin-top:0.8rem"></div>
@@ -781,6 +1060,7 @@ async function showResidentDetail(id) {
         { label: 'Puls', render: (v) => v.pulse ?? '–' },
         { label: 'Temperatur', render: (v) => (v.temperature !== null ? `${v.temperature} °C` : '–') },
         { label: 'Gewicht', render: (v) => (v.weight !== null ? `${v.weight} kg` : '–') },
+        { label: 'Hinweis', render: (v) => (v.flags?.length ? `<span class="badge cancel">${esc(v.flags.join('; '))}</span>` : '–') },
         { label: '', className: 'actions', render: (v) => actionsHTML(v.id, { edit: false, remove: true }) },
       ],
       vitals,
@@ -794,8 +1074,98 @@ async function showResidentDetail(id) {
           <strong>${esc(e.title)}</strong>
           <div>${esc(e.content)}</div>
         </div>`).join('') : '<p class="subtitle">Noch keine Dokumentationseinträge.</p>'}
-    </div>`;
+    </div>
+    <h3 style="margin-top:1.5rem">Änderungshistorie</h3>
+    ${tableHTML(
+      [
+        { label: 'Zeitpunkt', render: (h) => esc(new Date(h.created_at).toLocaleString('de-DE')) },
+        { label: 'Benutzer', render: (h) => esc(h.user_name || '–') },
+        { label: 'Aktion', render: (h) => esc(label(HISTORY_LABELS, h.action)) },
+        { label: 'Details', render: (h) => esc(h.details || '–') },
+      ],
+      history,
+      'Noch keine Änderungen protokolliert.',
+    )}`;
   document.querySelector('#btn-back').onclick = () => navigate('residents');
+  document.querySelector('#btn-print-resident').onclick = async () => {
+    try {
+      const html = await fetchText(`/api/residents/${id}/print`);
+      await printHtmlFile(`Bewohnerakte_${resident.last_name}_${resident.first_name}.pdf`, html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-export-resident').onclick = async () => {
+    try {
+      const json = await fetchText(`/api/residents/${id}/export`);
+      await saveTextFile(`Bewohner_${resident.last_name}_${resident.first_name}_Export.json`, json);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelectorAll('.admission-item').forEach((input) => {
+    input.onchange = async () => {
+      const items = [...document.querySelectorAll('.admission-item')].map((checkbox) => ({
+        item: checkbox.dataset.item,
+        done: checkbox.checked,
+      }));
+      try {
+        await api(`/api/admission/${id}`, { method: 'PUT', body: { items } });
+        toast('Aufnahme-Checkliste gespeichert.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
+  const customFieldsContainer = document.querySelector('#custom-fields');
+  if (customFieldsContainer) {
+    const bindCustomRemove = () => {
+      customFieldsContainer.querySelectorAll('.remove-custom-field').forEach((btn) => {
+        btn.onclick = () => btn.closest('.custom-field-row').remove();
+      });
+    };
+    bindCustomRemove();
+    document.querySelector('#btn-add-custom-field').onclick = () => {
+      customFieldsContainer.insertAdjacentHTML(
+        'beforeend',
+        `<div class="item-row custom-field-row">
+          <input class="custom-label" type="text" placeholder="Bezeichnung" />
+          <input class="custom-value" type="text" placeholder="Wert" />
+          <button type="button" class="danger small remove-custom-field">×</button>
+        </div>`,
+      );
+      bindCustomRemove();
+    };
+    document.querySelector('#btn-save-custom-fields').onclick = async () => {
+      const fields = [...customFieldsContainer.querySelectorAll('.custom-field-row')]
+        .map((row) => ({
+          label: row.querySelector('.custom-label').value.trim(),
+          value: row.querySelector('.custom-value').value,
+        }))
+        .filter((field) => field.label);
+      try {
+        await api(`/api/custom-fields/${id}`, { method: 'PUT', body: { fields } });
+        toast('Zusatzfelder gespeichert.');
+        showResidentDetail(id);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
+  document.querySelectorAll('.discharge-item').forEach((input) => {
+    input.onchange = async () => {
+      const items = [...document.querySelectorAll('.discharge-item')].map((checkbox) => ({
+        item: checkbox.dataset.item,
+        done: checkbox.checked,
+      }));
+      try {
+        await api(`/api/discharge/${id}`, { method: 'PUT', body: { items } });
+        toast('Austritts-Checkliste gespeichert.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
   document.querySelector('#btn-vital-add').onclick = () => vitalFieldsModal(resident.id);
   renderVitalCharts(vitals);
   document.querySelectorAll('#content button.delete').forEach((btn) => {
@@ -897,6 +1267,293 @@ function vitalFieldsModal(residentId) {
 
 const ABSENCE_LABELS = { URLAUB: 'Urlaub', KRANK: 'Krankheit', FORTBILDUNG: 'Fortbildung', SONSTIGES: 'Sonstiges' };
 
+/* ---------- Belegungsplan ---------- */
+
+async function renderOccupancy() {
+  const [beds, residents] = await Promise.all([api('/api/beds'), api('/api/residents')]);
+  const rooms = {};
+  for (const bed of beds) {
+    (rooms[bed.room] = rooms[bed.room] || []).push(bed);
+  }
+  const residentOptions = [
+    { value: '', label: '– frei –' },
+    ...residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
+  ];
+  const fields = [
+    { name: 'room', label: 'Zimmer', required: true },
+    { name: 'bed', label: 'Bett', required: true },
+    { name: 'resident_id', label: 'Bewohner/in', type: 'select', options: residentOptions },
+  ];
+  const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Belegungsplan</h2><button class="primary" id="btn-add-bed">+ Neues Bett</button></div>
+    ${beds.length ? `<div class="bed-grid">${Object.entries(rooms)
+      .map(([room, roomBeds]) => `
+        <div class="room-box">
+          <h3>Zimmer ${esc(room)}</h3>
+          ${roomBeds
+            .map(
+              (bed) => `<div class="bed-card ${bed.resident_id ? 'occupied' : 'free'}">
+                <strong>Bett ${esc(bed.bed)}</strong>
+                <div>${bed.resident_id ? esc(`${bed.resident_last_name}, ${bed.resident_first_name}`) : 'Frei'}</div>
+                <button type="button" class="secondary small bed-edit" data-id="${bed.id}">${bed.resident_id ? 'Zuweisen ändern' : 'Zuweisen'}</button>
+                ${isGF ? `<button type="button" class="danger small bed-delete" data-id="${bed.id}">Löschen</button>` : ''}
+              </div>`,
+            )
+            .join('')}
+        </div>`)
+      .join('')}</div>` : '<p>Noch keine Betten angelegt.</p>'}`;
+  document.querySelector('#btn-add-bed').onclick = () =>
+    formModal('Neues Bett', fields, { resident_id: null }, async (data) => {
+      await api('/api/beds', { method: 'POST', body: data });
+      toast('Bett angelegt.');
+      navigate('occupancy');
+    });
+  document.querySelectorAll('.bed-edit').forEach((btn) => {
+    btn.onclick = () => {
+      const bed = beds.find((row) => row.id === Number(btn.dataset.id));
+      formModal('Bett bearbeiten', fields, bed, async (data) => {
+        await api(`/api/beds/${bed.id}`, { method: 'PUT', body: data });
+        toast('Bett gespeichert.');
+        navigate('occupancy');
+      });
+    };
+  });
+  document.querySelectorAll('.bed-delete').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('Bett wirklich löschen?')) return;
+      await api(`/api/beds/${btn.dataset.id}`, { method: 'DELETE' });
+      toast('Bett gelöscht.');
+      navigate('occupancy');
+    };
+  });
+}
+
+/* ---------- Essensplan ---------- */
+
+const MEAL_LABELS = { FRUEHSTUECK: 'Frühstück', MITTAG: 'Mittagessen', ABEND: 'Abendessen' };
+let mealsDate = today();
+
+async function renderMeals() {
+  const [rows, residents] = await Promise.all([api('/api/meals?date=' + mealsDate), api('/api/residents')]);
+  const fields = [
+    {
+      name: 'resident_id',
+      label: 'Bewohner/in',
+      type: 'select',
+      options: residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
+    },
+    { name: 'meal_date', label: 'Datum', type: 'date', required: true },
+    {
+      name: 'meal',
+      label: 'Mahlzeit',
+      type: 'select',
+      options: Object.entries(MEAL_LABELS).map(([value, text]) => ({ value, label: text })),
+    },
+    { name: 'note', label: 'Notiz', type: 'textarea' },
+  ];
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Essensplan</h2><div><input id="meals-date" type="date" value="${esc(mealsDate)}" /> <button class="primary" id="btn-add-meal">+ Bestellung</button></div></div>
+    ${tableHTML(
+      [
+        { label: 'Datum', render: (row) => formatDate(row.meal_date) },
+        { label: 'Bewohner/in', render: (row) => esc(`${row.resident_last_name}, ${row.resident_first_name}`) },
+        { label: 'Mahlzeit', render: (row) => esc(label(MEAL_LABELS, row.meal)) },
+        { label: 'Notiz', render: (row) => esc(row.note || '–') },
+        { label: '', className: 'actions', render: (row) => actionsHTML(row.id, { edit: false, remove: true }) },
+      ],
+      rows,
+      'Keine Essensbestellungen an diesem Tag.',
+    )}`;
+  document.querySelector('#meals-date').onchange = (event) => {
+    mealsDate = event.target.value;
+    navigate('meals');
+  };
+  document.querySelector('#btn-add-meal').onclick = () =>
+    formModal('Essensbestellung', fields, { meal_date: mealsDate, meal: 'MITTAG' }, async (data) => {
+      await api('/api/meals', { method: 'POST', body: data });
+      toast('Essensbestellung gespeichert.');
+      navigate('meals');
+    });
+  bindActions(rows, { onDelete: (row) => api(`/api/meals/${row.id}`, { method: 'DELETE' }) });
+}
+
+/* ---------- Zusätzliche Module ---------- */
+
+async function renderCrudModule(config) {
+  const rows = await api(config.endpoint);
+  const fields = typeof config.fields === 'function' ? await config.fields() : config.fields;
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>${esc(config.title)}</h2><button class="primary" id="btn-add">+ Neu</button></div>
+    ${tableHTML(
+      [
+        ...config.columns,
+        {
+          label: '',
+          className: 'actions',
+          render: (row) => actionsHTML(row.id, { edit: config.edit !== false, remove: true }),
+        },
+      ],
+      rows,
+      config.emptyText || 'Keine Einträge vorhanden.',
+    )}`;
+  document.querySelector('#btn-add').onclick = () =>
+    formModal(config.title, fields, config.initial || {}, async (data) => {
+      await api(config.endpoint, { method: 'POST', body: data });
+      toast('Eintrag angelegt.');
+      navigate(config.view);
+    });
+  bindActions(rows, {
+    onEdit:
+      config.edit === false
+        ? undefined
+        : (row) =>
+            formModal(config.title, fields, row, async (data) => {
+              await api(`${config.endpoint}/${row.id}`, { method: 'PUT', body: data });
+              toast('Änderungen gespeichert.');
+              navigate(config.view);
+            }),
+    onDelete: (row) => api(`${config.endpoint}/${row.id}`, { method: 'DELETE' }),
+  });
+}
+
+async function renderAssets() {
+  return renderCrudModule({
+    title: 'Schlüssel & Zubehör',
+    view: 'assets',
+    endpoint: '/api/assets',
+    fields: async () => {
+      const staff = await api('/api/staff');
+      return [
+        { name: 'name', label: 'Name', required: true },
+        { name: 'type', label: 'Art' },
+        {
+          name: 'assigned_to_staff_id',
+          label: 'Zugewiesen an',
+          type: 'select',
+          options: [
+            { value: '', label: '– niemandem –' },
+            ...staff.map((person) => ({ value: person.id, label: `${person.last_name}, ${person.first_name}` })),
+          ],
+        },
+        { name: 'note', label: 'Notiz', type: 'textarea' },
+      ];
+    },
+    columns: [
+      { label: 'Name', render: (row) => esc(row.name) },
+      { label: 'Art', render: (row) => esc(row.type || '–') },
+      {
+        label: 'Zugewiesen an',
+        render: (row) => esc(row.staff_last_name ? `${row.staff_last_name}, ${row.staff_first_name}` : '–'),
+      },
+      { label: 'Notiz', render: (row) => esc(row.note || '–') },
+    ],
+  });
+}
+
+async function renderVisitors() {
+  return renderCrudModule({
+    title: 'Besucherprotokoll',
+    view: 'visitors',
+    endpoint: '/api/visitors',
+    fields: async () => {
+      const residents = await api('/api/residents');
+      return [
+        {
+          name: 'resident_id',
+          label: 'Bewohner/in',
+          type: 'select',
+          required: true,
+          options: residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
+        },
+        { name: 'visitor_name', label: 'Besucher/in', required: true },
+        { name: 'visit_date', label: 'Datum', type: 'date', required: true },
+        { name: 'purpose', label: 'Anlass' },
+        { name: 'note', label: 'Notiz', type: 'textarea' },
+      ];
+    },
+    columns: [
+      { label: 'Datum', render: (row) => formatDate(row.visit_date) },
+      { label: 'Bewohner/in', render: (row) => esc(`${row.resident_last_name}, ${row.resident_first_name}`) },
+      { label: 'Besucher/in', render: (row) => esc(row.visitor_name) },
+      { label: 'Anlass', render: (row) => esc(row.purpose || '–') },
+      { label: 'Notiz', render: (row) => esc(row.note || '–') },
+    ],
+  });
+}
+
+async function renderActivities() {
+  return renderCrudModule({
+    title: 'Aktivitäten & Beschäftigung',
+    view: 'activities',
+    endpoint: '/api/activities',
+    fields: [
+      { name: 'title', label: 'Titel', required: true },
+      { name: 'activity_date', label: 'Datum', type: 'date', required: true },
+      { name: 'start_time', label: 'Von', type: 'time' },
+      { name: 'end_time', label: 'Bis', type: 'time' },
+      { name: 'location', label: 'Ort' },
+      { name: 'note', label: 'Notiz', type: 'textarea' },
+    ],
+    initial: { activity_date: today() },
+    columns: [
+      { label: 'Datum', render: (row) => formatDate(row.activity_date) },
+      { label: 'Titel', render: (row) => esc(row.title) },
+      { label: 'Von', render: (row) => esc(row.start_time ? String(row.start_time).slice(0, 5) : '–') },
+      { label: 'Bis', render: (row) => esc(row.end_time ? String(row.end_time).slice(0, 5) : '–') },
+      { label: 'Ort', render: (row) => esc(row.location || '–') },
+      { label: 'Notiz', render: (row) => esc(row.note || '–') },
+    ],
+  });
+}
+
+async function renderMessages() {
+  return renderCrudModule({
+    title: 'Interne Nachrichten',
+    view: 'messages',
+    endpoint: '/api/messages',
+    edit: false,
+    fields: async () => {
+      const users = await api('/api/users');
+      return [
+        {
+          name: 'recipient_id',
+          label: 'Empfänger',
+          type: 'select',
+          required: true,
+          options: users.map((user) => ({ value: user.id, label: user.name })),
+        },
+        { name: 'subject', label: 'Betreff', required: true },
+        { name: 'body', label: 'Nachricht', type: 'textarea', required: true },
+      ];
+    },
+    columns: [
+      { label: 'Zeitpunkt', render: (row) => esc(new Date(row.created_at).toLocaleString('de-DE')) },
+      { label: 'Absender', render: (row) => esc(row.sender_name || '–') },
+      { label: 'Empfänger', render: (row) => esc(row.recipient_name || '–') },
+      { label: 'Betreff', render: (row) => esc(row.subject) },
+      { label: 'Nachricht', render: (row) => esc(row.body) },
+    ],
+  });
+}
+
+async function renderNotes() {
+  return renderCrudModule({
+    title: 'Persönlicher Notizblock',
+    view: 'notes',
+    endpoint: '/api/notes',
+    fields: [
+      { name: 'title', label: 'Titel', required: true },
+      { name: 'content', label: 'Notiz', type: 'textarea', required: true },
+    ],
+    columns: [
+      { label: 'Titel', render: (row) => esc(row.title) },
+      { label: 'Notiz', render: (row) => esc(row.content) },
+      { label: 'Geändert', render: (row) => esc(new Date(row.updated_at).toLocaleString('de-DE')) },
+    ],
+  });
+}
+
 /* ---------- Personal ---------- */
 
 const staffFields = [
@@ -906,24 +1563,43 @@ const staffFields = [
   { name: 'phone', label: 'Telefon' },
   { name: 'email', label: 'E-Mail' },
   { name: 'hire_date', label: 'Eintrittsdatum', type: 'date' },
+  { name: 'vacation_days', label: 'Urlaubstage pro Jahr', type: 'number' },
   { name: 'active', label: 'Aktiv', type: 'checkbox' },
 ];
 
 async function renderStaff() {
   const rows = await api('/api/staff');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Personal</h2><button class="primary" id="btn-add">+ Neuer Mitarbeiter</button></div>
+    <div class="page-header"><h2>Personal</h2><div><button class="secondary" id="btn-staff-import">CSV-Import</button> <button class="primary" id="btn-add">+ Neuer Mitarbeiter</button></div></div>
     ${tableHTML(
       [
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Position', render: (r) => esc(r.position || '–') },
         { label: 'Telefon', render: (r) => esc(r.phone || '–') },
         { label: 'E-Mail', render: (r) => esc(r.email || '–') },
+        { label: 'Urlaubssaldo', render: (r) => esc(r.vacation_balance === undefined ? '–' : `${r.vacation_balance} Tage`) },
         { label: 'Status', render: (r) => (r.active ? '<span class="badge done">Aktiv</span>' : '<span class="badge cancel">Inaktiv</span>') },
         { label: '', className: 'actions', render: (r) => actionsHTML(r.id) },
       ],
       rows,
     )}`;
+  document.querySelector('#btn-staff-import').onclick = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,text/csv';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const csv = await file.text();
+      try {
+        const preview = await api('/api/import/staff/preview', { method: 'POST', body: { csv } });
+        showImportPreview(csv, preview, 'staff');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+    input.click();
+  };
   document.querySelector('#btn-add').onclick = () =>
     formModal('Neuer Mitarbeiter', staffFields, { active: true }, async (data) => {
       await api('/api/staff', { method: 'POST', body: data });
@@ -1049,7 +1725,7 @@ async function renderShifts() {
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
+    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-week">Wochenansicht</button> <button class="secondary" id="btn-copy-week">Vorlage Folgewoche</button> <button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
     <div class="page-header">
       <button class="secondary" id="cal-prev">«</button>
       <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
@@ -1079,10 +1755,59 @@ async function renderShifts() {
         { label: 'Von', render: (a) => formatDate(a.start_date) },
         { label: 'Bis', render: (a) => formatDate(a.end_date) },
         { label: 'Notiz', render: (a) => esc(a.note || '–') },
+        {
+          label: '',
+          className: 'actions',
+          render: (a) => `<button class="secondary small absence-suggestion" data-id="${a.id}">Vertretung vorschlagen</button>`,
+        },
       ],
       absences,
       'Keine Abwesenheiten im Zeitraum.',
     )}`;
+  document.querySelectorAll('.absence-suggestion').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        const suggestions = await api(`/api/absences/${btn.dataset.id}/substitutions`);
+        const modal = document.querySelector('#modal');
+        modal.innerHTML = `
+          <div class="modal-box">
+            <h2>Mögliche Vertretungen</h2>
+            ${suggestions.length
+              ? `<ul>${suggestions.map((person) => `<li>${esc(person.last_name)}, ${esc(person.first_name)}${person.position ? ` (${esc(person.position)})` : ''}</li>`).join('')}</ul>`
+              : '<p>Keine passende Vertretung gefunden.</p>'}
+            <div class="form-actions"><button type="button" class="secondary" id="modal-cancel">Schließen</button></div>
+          </div>`;
+        modal.classList.add('visible');
+        modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
+  document.querySelector('#btn-week').onclick = renderShiftsWeek;
+  document.querySelector('#btn-copy-week').onclick = () => {
+    const date = new Date();
+    const weekday = (date.getDay() + 6) % 7;
+    date.setDate(date.getDate() + (7 - weekday));
+    formModal(
+      'Dienstplan aus der Vorwoche übernehmen',
+      [{ name: 'week_start', label: 'Start der Zielwoche (Montag)', type: 'date', required: true }],
+      { week_start: date.toISOString().slice(0, 10) },
+      async (data) => {
+        const result = await api('/api/shifts/copy-week', { method: 'POST', body: data });
+        toast(`${result.copied} Schichten aus der Vorwoche übernommen.`);
+        navigate('shifts');
+      },
+    );
+  };
+  document.querySelector('#btn-print').onclick = async () => {
+    try {
+      const html = await fetchText(`/api/shifts/print?from=${from}&to=${to}`);
+      await printHtmlFile(`Dienstplan_${from}_${to}.pdf`, html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-ics').onclick = async () => {
     try {
       const ics = await fetchText('/api/shifts/calendar.ics?from=' + from + '&to=' + to);
@@ -1116,6 +1841,41 @@ async function renderShifts() {
     shiftsMonth = `${d.getFullYear()}-${shiftPad(d.getMonth() + 1)}`;
     renderShifts();
   };
+}
+
+async function renderShiftsWeek() {
+  const start = new Date();
+  const weekday = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - weekday);
+  const pad = (value) => String(value).padStart(2, '0');
+  const from = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const to = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
+  const rows = await api('/api/shifts?from=' + from + '&to=' + to);
+  const days = [];
+  for (let index = 0; index < 7; index += 1) {
+    const date = new Date(start);
+    date.setDate(date.getDate() + index);
+    days.push({
+      date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+      label: date.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }),
+    });
+  }
+  document.querySelector('#content').innerHTML = `
+    <div class="page-header"><h2>Dienstplan – Wochenansicht</h2><button class="secondary" id="btn-month">Monatsansicht</button></div>
+    <div class="cal-grid">
+      ${days.map((day) => `<div class="cal-head">${esc(day.label)}</div>`).join('')}
+      ${days
+        .map((day) => {
+          const dayShifts = rows.filter((shift) => String(shift.shift_date).slice(0, 10) === day.date);
+          return `<div class="cal-day"><div class="cal-num">${esc(day.label)}</div>${dayShifts
+            .map((shift) => `<div class="cal-shift">${esc(shift.staff_last_name)} ${esc(String(shift.start_time).slice(0, 5))}–${esc(String(shift.end_time).slice(0, 5))}</div>`)
+            .join('')}</div>`;
+        })
+        .join('')}
+    </div>`;
+  document.querySelector('#btn-month').onclick = () => renderShifts();
 }
 
 /* ---------- Dokumentation ---------- */
@@ -1254,7 +2014,7 @@ async function renderTemplates() {
 /* ---------- Erinnerungen & Aufgaben ---------- */
 
 async function renderTasks() {
-  const [rows, residents] = await Promise.all([api('/api/tasks'), api('/api/residents')]);
+  const [rows, residents, users] = await Promise.all([api('/api/tasks'), api('/api/residents'), api('/api/users')]);
   const fields = [
     { name: 'title', label: 'Titel', required: true },
     {
@@ -1267,6 +2027,24 @@ async function renderTasks() {
       ],
     },
     { name: 'due_date', label: 'Fällig am', type: 'date' },
+    {
+      name: 'repeat_interval',
+      label: 'Wiederholung',
+      type: 'select',
+      options: [
+        { value: '', label: 'Keine' },
+        ...Object.entries(REPEAT_LABELS).map(([value, text]) => ({ value, label: text })),
+      ],
+    },
+    {
+      name: 'assigned_to',
+      label: 'Zugewiesen an',
+      type: 'select',
+      options: [
+        { value: '', label: '– niemandem –' },
+        ...users.map((user) => ({ value: user.id, label: user.name })),
+      ],
+    },
     { name: 'description', label: 'Beschreibung', type: 'textarea' },
     {
       name: 'status',
@@ -1281,7 +2059,9 @@ async function renderTasks() {
       [
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Zugewiesen an', render: (r) => esc(r.assignee_name || '–') },
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
+        { label: 'Wiederholung', render: (r) => esc(label(REPEAT_LABELS, r.repeat_interval)) },
         { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERLEDIGT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
         {
           label: '',
@@ -1311,10 +2091,11 @@ async function renderTasks() {
       }),
     onDelete: (row) => api(`/api/tasks/${row.id}`, { method: 'DELETE' }),
     onExtra: async (row) => {
-      await api(`/api/tasks/${row.id}`, {
+      const result = await api(`/api/tasks/${row.id}`, {
         method: 'PUT',
         body: { status: row.status === 'ERLEDIGT' ? 'OFFEN' : 'ERLEDIGT' },
       });
+      if (result.next_task_created) toast('Aufgabe erledigt. Die nächste Wiederholung wurde angelegt.');
       navigate('tasks');
     },
   });
@@ -1419,7 +2200,7 @@ async function renderAttachments() {
           render: (r) =>
             actionsHTML(r.id, {
               remove: true,
-              extra: `<button class="secondary small extra" data-id="${r.id}">Download</button>`,
+              extra: `<button class="secondary small extra" data-id="${r.id}" data-action="preview">Vorschau</button> <button class="secondary small extra" data-id="${r.id}" data-action="download">Download</button>`,
             }),
         },
       ],
@@ -1464,12 +2245,30 @@ async function renderAttachments() {
     );
   bindActions(files, {
     onDelete: (row) => api(`/api/attachments/${row.id}`, { method: 'DELETE' }),
-    onExtra: async (row) => {
+    onExtra: async (row, btn) => {
       const res = await fetch(state.serverUrl + `/api/attachments/${row.id}/download`, {
         headers: { Authorization: 'Bearer ' + state.token },
       });
       if (!res.ok) {
         toast('Download fehlgeschlagen.');
+        return;
+      }
+      if (btn.dataset.action === 'preview') {
+        const url = URL.createObjectURL(await res.blob());
+        const modal = document.querySelector('#modal');
+        const isImage = row.file_type?.startsWith('image/');
+        const isPdf = row.file_type === 'application/pdf';
+        modal.innerHTML = `
+          <div class="modal-box">
+            <h2>${esc(row.file_name)}</h2>
+            ${isImage ? `<img src="${url}" alt="${esc(row.file_name)}" style="max-width:100%" />` : isPdf ? `<iframe src="${url}" style="width:100%;height:60vh"></iframe>` : '<p>Vorschau für diesen Dateityp nicht möglich.</p>'}
+            <div class="form-actions"><button type="button" class="secondary" id="modal-cancel">Schließen</button></div>
+          </div>`;
+        modal.classList.add('visible');
+        modal.querySelector('#modal-cancel').onclick = () => {
+          modal.classList.remove('visible');
+          URL.revokeObjectURL(url);
+        };
         return;
       }
       const base64 = arrayBufferToBase64(await res.arrayBuffer());
@@ -1513,7 +2312,7 @@ function invoiceBadge(status) {
 async function renderInvoices() {
   const rows = await api('/api/invoices');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Abrechnung &amp; Finanzen</h2><div><button class="secondary" id="btn-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neue Rechnung</button></div></div>
+    <div class="page-header"><h2>Abrechnung &amp; Finanzen</h2><div><button class="secondary" id="btn-export">CSV-Export</button> <button class="secondary" id="btn-accounting-export">Buchhaltung CSV</button> <button class="primary" id="btn-add">+ Neue Rechnung</button></div></div>
     ${tableHTML(
       [
         { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
@@ -1528,7 +2327,9 @@ async function renderInvoices() {
           className: 'actions',
           render: (r) =>
             actionsHTML(r.id, {
-              extra: r.status === 'OFFEN' ? `<button class="secondary small extra" data-id="${r.id}">Bezahlt</button>` : '',
+              extra: r.status === 'OFFEN'
+                ? `<button class="secondary small extra" data-id="${r.id}" data-action="paid">Bezahlt</button> <button class="secondary small extra" data-id="${r.id}" data-action="dunning">Mahnung PDF</button>`
+                : '',
             }),
         },
       ],
@@ -1538,6 +2339,14 @@ async function renderInvoices() {
     try {
       const csv = await fetchText('/api/export/invoices.csv');
       await saveTextFile('rechnungen.csv', csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-accounting-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/accounting.csv');
+      await saveTextFile('buchhaltung.csv', csv);
     } catch (error) {
       toast(error.message);
     }
@@ -1577,12 +2386,37 @@ async function renderInvoices() {
         },
       );
     },
-    onExtra: async (row) => {
+    onExtra: async (row, btn) => {
+      if (btn.dataset.action === 'dunning') {
+        try {
+          const html = await fetchText(`/api/invoices/${row.id}/dunning`);
+          await printHtmlFile(`Mahnung_${row.invoice_number}.pdf`, html);
+        } catch (error) {
+          toast(error.message);
+        }
+        return;
+      }
       await api(`/api/invoices/${row.id}`, { method: 'PUT', body: { status: 'BEZAHLT' } });
       toast('Rechnung als bezahlt markiert.');
       navigate('invoices');
     },
   });
+}
+
+function barChart(title, rows, getLabel, getValue) {
+  if (!rows.length) return `<div class="chart-box"><div class="chart-title">${esc(title)}</div><p class="subtitle">Keine Daten.</p></div>`;
+  const max = Math.max(1, ...rows.map((row) => Number(getValue(row)) || 0));
+  const rowHeight = 30;
+  const height = rows.length * rowHeight + 10;
+  const bars = rows
+    .map((row, index) => {
+      const value = Number(getValue(row)) || 0;
+      const width = Math.max(2, (value / max) * 300);
+      const y = index * rowHeight + 18;
+      return `<text x="0" y="${y + 12}" font-size="12">${esc(getLabel(row))}</text><rect x="190" y="${y}" width="${width}" height="16" fill="#16324f"></rect><text x="${200 + width}" y="${y + 12}" font-size="12">${esc(value)}</text>`;
+    })
+    .join('');
+  return `<div class="chart-box"><div class="chart-title">${esc(title)}</div><svg viewBox="0 0 560 ${height}" role="img">${bars}</svg></div>`;
 }
 
 /* ---------- Berichte & Statistiken ---------- */
@@ -1594,13 +2428,16 @@ async function renderReports() {
   const openTotal = d.openInvoices.reduce((sum, r) => sum + Number(r.amount_gross || 0), 0);
   const shiftsTotal = d.shiftsThisMonth.reduce((sum, r) => sum + Number(r.count || 0), 0);
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Berichte &amp; Statistiken</h2></div>
+    <div class="page-header"><h2>Berichte &amp; Statistiken</h2><button class="secondary" id="btn-weekly-report">Wochenbericht PDF</button></div>
     <div class="cards">
       ${card('Offene Rechnungen', d.openInvoices.length)}
       ${card('Offener Betrag', euro(openTotal))}
       ${card('Dokumentation dieses Monat', d.documentationThisMonth.count)}
       ${card('Schichten dieses Monat', shiftsTotal)}
     </div>
+    ${barChart('Dokumentation nach Kategorie', d.documentationByCategory, (row) => label(CATEGORY_LABELS, row.category), (row) => row.count)}
+    ${barChart('Schichten diesen Monat', d.shiftsThisMonth, (row) => `${row.last_name}, ${row.first_name}`, (row) => row.count)}
+    ${barChart('Rechnungen nach Status', d.invoicesByStatus, (row) => label(STATUS_LABELS, row.status), (row) => row.count)}
     <h3>Offene Rechnungen</h3>
     ${tableHTML(
       [
@@ -1639,6 +2476,14 @@ async function renderReports() {
       d.invoicesByStatus,
       'Keine Rechnungen vorhanden.',
     )}`;
+  document.querySelector('#btn-weekly-report').onclick = async () => {
+    try {
+      const html = await fetchText('/api/reports/weekly');
+      await printHtmlFile('Wochenbericht.pdf', html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
 }
 
 /* ---------- Qualitätsmanagement ---------- */
@@ -1917,7 +2762,7 @@ async function renderUsers() {
 async function renderAudit() {
   const rows = await api('/api/audit');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Änderungsprotokoll (DSGVO)</h2></div>
+    <div class="page-header"><h2>Änderungsprotokoll (DSGVO)</h2><button class="secondary" id="btn-audit-export">CSV-Export</button></div>
     ${tableHTML(
       [
         { label: 'Zeitpunkt', render: (r) => esc(new Date(r.created_at).toLocaleString('de-DE')) },
@@ -1928,6 +2773,14 @@ async function renderAudit() {
       rows,
       'Noch keine Einträge.',
     )}`;
+  document.querySelector('#btn-audit-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/audit.csv');
+      await saveTextFile('protokolle.csv', csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
 }
 
 /* ---------- Einstellungen ---------- */
@@ -1935,24 +2788,32 @@ async function renderAudit() {
 async function renderSettings() {
   const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   const backups = isGF ? await api('/api/backup/list').catch(() => []) : [];
+  const backupDir = isGF ? await api('/api/settings/backup-dir').catch(() => ({ backup_dir: '' })) : { backup_dir: '' };
   const roleLabel = ROLE_LABELS[state.user?.role] || '';
   const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Einstellungen</h2></div>
-    <form id="settings-form" style="max-width:420px">
-      <label>Server-Adresse (Backend)
-        <input name="serverUrl" type="text" value="${esc(state.serverUrl)}" required />
-      </label>
-      <p class="subtitle">Beispiel: http://localhost:3100 oder https://pflegerp.example.de</p>
-      <button type="submit" class="primary">Speichern</button>
-    </form>
-    <button type="button" class="secondary" id="btn-check-updates" style="margin-top:0.5rem">Updates prüfen</button>
-    <hr />
+    <h3>Konto</h3>
     <p>Angemeldet als <strong>${esc(state.user?.name)}</strong>${showRole ? ` (${esc(roleLabel)})` : ''}.</p>
+    <h3>Eigenes Passwort ändern</h3>
+    <form id="password-form" style="max-width:420px">
+      <label>Aktuelles Passwort<input name="current_password" type="password" required /></label>
+      <label>Neues Passwort<input name="new_password" type="password" required minlength="8" /></label>
+      <label>Neues Passwort wiederholen<input name="confirm_password" type="password" required /></label>
+      <button type="submit" class="primary">Passwort ändern</button>
+    </form>
+    <h3 style="margin-top:1.5rem">Aktualisierungen</h3>
     <p class="subtitle">Version ${esc(APP_VERSION)}</p>
-    <button class="secondary" id="logout-btn-2">Abmelden</button>
+    <button type="button" class="secondary" id="btn-check-updates">Updates prüfen</button>
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
+    <h3>Datensicherung</h3>
+    <h3>Backup-Ordner</h3>
+    <form id="backup-dir-form" style="max-width:520px">
+      <label>Ordnerpfad<input name="backup_dir" type="text" value="${esc(backupDir.backup_dir)}" required /></label>
+      <button type="button" class="secondary" id="btn-backup-dir-select">Ordner auswählen</button>
+      <button type="submit" class="primary">Speichern</button>
+    </form>
     <h3>Backup &amp; Wiederherstellung</h3>
     <button class="secondary" id="btn-backup">Backup erstellen (JSON)</button>
     <div style="margin-top:0.8rem"><input type="file" id="backup-file" accept=".json" /></div>
@@ -1969,15 +2830,53 @@ async function renderSettings() {
       backups,
       'Noch keine automatischen Backups.',
     )}` : ''}`;
-  document.querySelector('#settings-form').onsubmit = (event) => {
+  document.querySelector('#password-form').onsubmit = async (event) => {
     event.preventDefault();
-    const serverUrl = event.target.serverUrl.value.trim().replace(/\/+$/, '');
-    state.serverUrl = serverUrl;
-    localStorage.setItem('pflegerp.serverUrl', serverUrl);
-    toast('Server-Adresse gespeichert. Bitte erneut anmelden.');
-    logout();
+    const form = event.target;
+    const newPassword = form.new_password.value;
+    if (newPassword.length < 8) {
+      toast('Neues Passwort muss mindestens 8 Zeichen haben.');
+      return;
+    }
+    if (newPassword !== form.confirm_password.value) {
+      toast('Die neuen Passwörter stimmen nicht überein.');
+      return;
+    }
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: { current_password: form.current_password.value, new_password: newPassword },
+      });
+      form.reset();
+      toast('Passwort geändert.');
+    } catch (error) {
+      toast(error.message);
+    }
   };
-  document.querySelector('#logout-btn-2').onclick = logout;
+
+  const backupDirForm = document.querySelector('#backup-dir-form');
+  if (backupDirForm) {
+    backupDirForm.onsubmit = async (event) => {
+      event.preventDefault();
+      try {
+        await api('/api/settings/backup-dir', { method: 'PUT', body: { backup_dir: backupDirForm.backup_dir.value } });
+        toast('Backup-Ordner gespeichert.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
+  const backupDirSelect = document.querySelector('#btn-backup-dir-select');
+  if (backupDirSelect) {
+    backupDirSelect.onclick = async () => {
+      if (!window.pflegerp?.selectDirectory) {
+        toast('Bitte den Ordnerpfad direkt eintragen.');
+        return;
+      }
+      const result = await window.pflegerp.selectDirectory();
+      if (!result.canceled) backupDirForm.backup_dir.value = result.filePath;
+    };
+  }
 
   const checkUpdatesBtn = document.querySelector('#btn-check-updates');
   if (checkUpdatesBtn) {
@@ -2051,6 +2950,84 @@ async function renderSettings() {
     };
   }
 }
+
+/* ---------- Globale Suche ---------- */
+
+let searchTimer = null;
+const searchInput = document.querySelector('#global-search');
+const searchResults = document.querySelector('#search-results');
+
+function hideSearchResults() {
+  searchResults.classList.add('hidden');
+}
+
+function renderSearchResults(results, query) {
+  const button = (type, id, text, residentId = '') =>
+    `<button type="button" data-type="${type}" data-id="${id}" data-resident="${residentId}">${esc(text)}</button>`;
+  const groups = [
+    results.residents.length
+      ? `<strong>Bewohner</strong>${results.residents
+          .map((row) => button('resident', row.id, `${row.last_name}, ${row.first_name}`))
+          .join('')}`
+      : '',
+    results.staff.length
+      ? `<strong>Personal</strong>${results.staff
+          .map((row) => button('staff', row.id, `${row.last_name}, ${row.first_name}`))
+          .join('')}`
+      : '',
+    results.tasks.length
+      ? `<strong>Aufgaben</strong>${results.tasks.map((row) => button('tasks', row.id, row.title)).join('')}`
+      : '',
+    results.documentation.length
+      ? `<strong>Dokumentation</strong>${results.documentation
+          .map((row) => button('documentation', row.id, row.title, row.resident_id))
+          .join('')}`
+      : '',
+  ].filter(Boolean);
+  searchResults.innerHTML = groups.length
+    ? groups.join('')
+    : `<p class="subtitle" style="padding:0.8rem">Keine Treffer für „${esc(query)}“.</p>`;
+  searchResults.classList.remove('hidden');
+}
+
+searchInput.oninput = () => {
+  clearTimeout(searchTimer);
+  const query = searchInput.value.trim();
+  if (query.length < 2) {
+    hideSearchResults();
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    try {
+      const results = await api('/api/search?q=' + encodeURIComponent(query));
+      renderSearchResults(results, query);
+    } catch (error) {
+      toast(error.message);
+    }
+  }, 250);
+};
+
+searchInput.onkeydown = (event) => {
+  if (event.key === 'Escape') hideSearchResults();
+};
+
+searchResults.onclick = (event) => {
+  const button = event.target.closest('button[data-type]');
+  if (!button) return;
+  hideSearchResults();
+  searchInput.value = '';
+  if (button.dataset.type === 'resident') {
+    showResidentDetail(Number(button.dataset.id));
+  } else if (button.dataset.type === 'documentation') {
+    showResidentDetail(Number(button.dataset.resident));
+  } else {
+    navigate(button.dataset.type);
+  }
+};
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('#topbar')) hideSearchResults();
+});
 
 /* ---------- Start ---------- */
 

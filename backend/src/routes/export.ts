@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PoolClient } from 'pg';
 import { requireAuth, requireRole } from '../auth';
-import { BACKUP_DIR, createBackupData, listBackups } from '../backup';
+import { createBackupData, getBackupDir, listBackups } from '../backup';
+import { setSetting } from '../settings';
 import { pool, query } from '../db';
 import { asyncHandler, HttpError } from '../http';
 
@@ -76,6 +77,54 @@ exportRouter.get(
 );
 
 exportRouter.get(
+  '/export/accounting.csv',
+  requireAuth,
+  asyncHandler(async (_req, res) => {
+    const rows = await query(
+      `SELECT i.invoice_number, TO_CHAR(i.issue_date, 'DD.MM.YYYY') AS issue_date,
+              TO_CHAR(i.due_date, 'DD.MM.YYYY') AS due_date, i.status,
+              r.last_name || ', ' || r.first_name AS resident,
+              COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
+              i.tax_rate,
+              COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
+       FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+       ORDER BY i.issue_date DESC`,
+    );
+    const csv = toCsv(rows as Record<string, unknown>[], [
+      { key: 'invoice_number', label: 'Belegnummer' },
+      { key: 'issue_date', label: 'Belegdatum' },
+      { key: 'due_date', label: 'Fälligkeitsdatum' },
+      { key: 'status', label: 'Status' },
+      { key: 'resident', label: 'Debitor' },
+      { key: 'amount_net', label: 'Netto' },
+      { key: 'tax_rate', label: 'Steuersatz' },
+      { key: 'amount_gross', label: 'Brutto' },
+    ]);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="buchhaltung.csv"');
+    res.send(csv);
+  }),
+);
+
+exportRouter.get(
+  '/export/audit.csv',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (_req, res) => {
+    const rows = await query('SELECT user_name, method, path, created_at FROM audit_log ORDER BY id DESC');
+    const csv = toCsv(rows as Record<string, unknown>[], [
+      { key: 'created_at', label: 'Zeitpunkt' },
+      { key: 'user_name', label: 'Benutzer' },
+      { key: 'method', label: 'Aktion' },
+      { key: 'path', label: 'Bereich' },
+    ]);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="protokolle.csv"');
+    res.send(csv);
+  }),
+);
+
+exportRouter.get(
   '/backup',
   requireAuth,
   requireRole('GESCHAEFTSFUEHRUNG'),
@@ -100,14 +149,37 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const name = String(req.params.name);
     if (!/^pflegerp-backup-[\d-]+\.json$/.test(name)) throw new HttpError(400, 'Ungültiger Dateiname.');
-    const filePath = path.join(BACKUP_DIR, name);
+    const filePath = path.join(await getBackupDir(), name);
     if (!fs.existsSync(filePath)) throw new HttpError(404, 'Backup nicht gefunden.');
     res.download(filePath, name);
   }),
 );
 
+exportRouter.get(
+  '/settings/backup-dir',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (_req, res) => {
+    res.json({ backup_dir: await getBackupDir() });
+  }),
+);
+
+exportRouter.put(
+  '/settings/backup-dir',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (req, res) => {
+    const dir = String(req.body?.backup_dir ?? '').trim();
+    if (!dir) throw new HttpError(400, 'Bitte einen Ordner angeben.');
+    fs.mkdirSync(dir, { recursive: true });
+    await setSetting('backup_dir', dir);
+    res.json({ backup_dir: dir });
+  }),
+);
+
 const DELETE_ORDER = [
   'sessions',
+  'resident_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -122,6 +194,16 @@ const DELETE_ORDER = [
   'absences',
   'staff',
   'vital_signs',
+  'meal_orders',
+  'admission_checklist',
+  'beds',
+  'messages',
+  'assets',
+  'visitors',
+  'activities',
+  'resident_custom_fields',
+  'discharge_checklist',
+  'notes',
   'residents',
   'audit_log',
   'users',
@@ -130,6 +212,8 @@ const DELETE_ORDER = [
 const INSERT_ORDER = [
   'residents',
   'users',
+  'notes',
+  'resident_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -145,6 +229,15 @@ const INSERT_ORDER = [
   'audit_log',
   'vital_signs',
   'absences',
+  'beds',
+  'meal_orders',
+  'admission_checklist',
+  'messages',
+  'assets',
+  'visitors',
+  'activities',
+  'resident_custom_fields',
+  'discharge_checklist',
 ];
 
 async function restoreBackup(data: Record<string, unknown[]>): Promise<void> {

@@ -2,12 +2,50 @@ import { Router } from 'express';
 import { requireAuth } from '../auth';
 import { query } from '../db';
 import { asyncHandler } from '../http';
+import { printLayout, tableHtml } from '../print';
 
 export const reportsRouter = Router();
 
 reportsRouter.use(requireAuth);
 
 const AMOUNT_GROSS = `COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100)`;
+
+reportsRouter.get(
+  '/weekly',
+  asyncHandler(async (_req, res) => {
+    const start = new Date();
+    const weekday = (start.getDay() + 6) % 7;
+    start.setDate(start.getDate() - weekday);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    const from = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+    const to = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
+    const [residents, shifts, tasks, invoices, documentation] = await Promise.all([
+      query('SELECT COUNT(*) AS count FROM residents WHERE active = TRUE'),
+      query('SELECT COUNT(*) AS count FROM shifts WHERE shift_date >= $1 AND shift_date <= $2', [from, to]),
+      query("SELECT COUNT(*) AS count FROM tasks WHERE status = 'OFFEN'"),
+      query("SELECT COUNT(*) AS count FROM invoices WHERE status = 'OFFEN'"),
+      query('SELECT COUNT(*) AS count FROM documentation_entries WHERE entry_date >= $1 AND entry_date <= $2', [from, to]),
+    ]);
+    const body = `
+      <h1>Wochenbericht</h1>
+      <p class="muted">${from} bis ${to}</p>
+      ${tableHtml(
+        ['Kennzahl', 'Wert'],
+        [
+          ['Aktive Bewohner', residents[0].count],
+          ['Schichten in dieser Woche', shifts[0].count],
+          ['Offene Aufgaben', tasks[0].count],
+          ['Offene Rechnungen', invoices[0].count],
+          ['Dokumentation in dieser Woche', documentation[0].count],
+        ],
+      )}
+    `;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(printLayout('Wochenbericht', body));
+  }),
+);
 
 reportsRouter.get(
   '/overview',

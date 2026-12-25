@@ -4,6 +4,9 @@ import { requireAuth } from '../auth';
 import { pool, query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick } from '../util';
+import { formatDate, printLayout, tableHtml } from '../print';
+
+type Row = Record<string, any>;
 
 export const invoicesRouter = Router();
 
@@ -53,6 +56,35 @@ invoicesRouter.get(
        ORDER BY i.issue_date DESC, i.id DESC`,
     );
     res.json(invoices);
+  }),
+);
+
+invoicesRouter.get(
+  '/:id/dunning',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const invoice = await queryOne<Row>(
+      `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+              ${AMOUNT_SQL}
+       FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+       WHERE i.id = $1`,
+      [id],
+    );
+    if (!invoice) throw new HttpError(404, 'Rechnung nicht gefunden.');
+    const items = await query<Row>('SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY id', [id]);
+    const body = `
+      <h1>Mahnung ${invoice.invoice_number}</h1>
+      <p>Rechnung vom ${formatDate(invoice.issue_date)}, fällig am ${formatDate(invoice.due_date)}</p>
+      <p><strong>Debitor:</strong> ${invoice.resident_last_name ? `${invoice.resident_last_name}, ${invoice.resident_first_name}` : '–'}</p>
+      ${tableHtml(
+        ['Position', 'Menge', 'Einzelpreis'],
+        items.map((item) => [item.description, item.quantity, `${Number(item.unit_price).toFixed(2)} €`]),
+      )}
+      <p><strong>Bruttobetrag:</strong> ${Number(invoice.amount_gross || 0).toFixed(2)} €</p>
+      <p>Bitte überweisen Sie den offenen Betrag bis zum genannten Fälligkeitsdatum. Bei Fragen wenden Sie sich an die Geschäftsführung.</p>
+    `;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(printLayout(`Mahnung ${invoice.invoice_number}`, body));
   }),
 );
 

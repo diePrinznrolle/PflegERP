@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE')),
   active BOOLEAN NOT NULL DEFAULT TRUE,
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -31,7 +32,10 @@ CREATE TABLE IF NOT EXISTS residents (
   emergency_contact_phone TEXT,
   admission_date DATE,
   notes TEXT,
+  allergies TEXT,
+  emergency_notes TEXT,
   active BOOLEAN NOT NULL DEFAULT TRUE,
+  archived_at TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -44,6 +48,7 @@ CREATE TABLE IF NOT EXISTS staff (
   phone TEXT,
   email TEXT,
   hire_date DATE,
+  vacation_days INTEGER NOT NULL DEFAULT 30,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
@@ -163,6 +168,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS resident_history (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL,
+  user_id INTEGER,
+  user_name TEXT,
+  action TEXT NOT NULL,
+  details TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS attachments (
   id SERIAL PRIMARY KEY,
   resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
@@ -190,8 +205,108 @@ CREATE TABLE IF NOT EXISTS tasks (
   description TEXT,
   due_date DATE,
   status TEXT NOT NULL DEFAULT 'OFFEN' CHECK (status IN ('OFFEN', 'ERLEDIGT')),
+  repeat_interval TEXT,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS beds (
+  id SERIAL PRIMARY KEY,
+  room TEXT NOT NULL,
+  bed TEXT NOT NULL,
+  resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (room, bed)
+);
+
+CREATE TABLE IF NOT EXISTS meal_orders (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  meal_date DATE NOT NULL,
+  meal TEXT NOT NULL CHECK (meal IN ('FRUEHSTUECK', 'MITTAG', 'ABEND')),
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, meal_date, meal)
+);
+
+CREATE TABLE IF NOT EXISTS admission_checklist (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, item)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY,
+  sender_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  recipient_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS assets (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'SONSTIGES',
+  assigned_to_staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS visitors (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  visitor_name TEXT NOT NULL,
+  visit_date DATE NOT NULL,
+  purpose TEXT,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS activities (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  activity_date DATE NOT NULL,
+  start_time TIME,
+  end_time TIME,
+  location TEXT,
+  note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS resident_custom_fields (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  value TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, label)
+);
+
+CREATE TABLE IF NOT EXISTS discharge_checklist (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, item)
+);
+
+CREATE TABLE IF NOT EXISTS notes (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS email_log (
@@ -211,6 +326,16 @@ CREATE INDEX IF NOT EXISTS idx_qm_measures_goal ON qm_measures(goal_id);
 CREATE INDEX IF NOT EXISTS idx_qm_audit_items_audit ON qm_audit_items(audit_id);
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS allergies TEXT;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS vacation_days INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_repeat_interval_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_repeat_interval_check CHECK (repeat_interval IS NULL OR repeat_interval IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'));
+CREATE INDEX IF NOT EXISTS idx_resident_history_resident ON resident_history(resident_id);
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE', 'KUNDE'));
 `;

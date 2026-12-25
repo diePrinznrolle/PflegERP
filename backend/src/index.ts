@@ -22,6 +22,19 @@ import { usersRouter } from './routes/users';
 import { vitalSignsRouter } from './routes/vital-signs';
 import { absencesRouter } from './routes/absences';
 import { importRouter } from './routes/import';
+import { bedsRouter } from './routes/beds';
+import { mealsRouter } from './routes/meals';
+import { admissionRouter } from './routes/admission';
+import { searchRouter } from './routes/search';
+import {
+  activitiesRouter,
+  assetsRouter,
+  customFieldsRouter,
+  dischargeRouter,
+  messagesRouter,
+  visitorsRouter,
+} from './routes/extras';
+import { notesRouter } from './routes/notes';
 import { startAutoBackup } from './backup';
 
 const app = express();
@@ -93,6 +106,17 @@ app.use('/api/updates', updatesRouter);
 app.use('/api/vital-signs', vitalSignsRouter);
 app.use('/api/absences', absencesRouter);
 app.use('/api/import', importRouter);
+app.use('/api/beds', bedsRouter);
+app.use('/api/meals', mealsRouter);
+app.use('/api/admission', admissionRouter);
+app.use('/api/search', searchRouter);
+app.use('/api/assets', assetsRouter);
+app.use('/api/visitors', visitorsRouter);
+app.use('/api/activities', activitiesRouter);
+app.use('/api/messages', messagesRouter);
+app.use('/api/custom-fields', customFieldsRouter);
+app.use('/api/discharge', dischargeRouter);
+app.use('/api/notes', notesRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -3,6 +3,7 @@ import { requireAuth } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
+import { formatDate, htmlEsc, printLayout, tableHtml } from '../print';
 
 export const staffRouter = Router();
 
@@ -16,10 +17,22 @@ const STAFF_FIELDS = [
   'phone',
   'email',
   'hire_date',
+  'vacation_days',
   'active',
 ];
 
 const SHIFT_FIELDS = ['staff_id', 'shift_date', 'start_time', 'end_time', 'shift_type', 'note'];
+
+function dayString(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+function daysInclusive(start: string, end: string): number {
+  const startMs = new Date(`${start}T00:00:00Z`).getTime();
+  const endMs = new Date(`${end}T00:00:00Z`).getTime();
+  return Math.max(0, Math.round((endMs - startMs) / 86400000) + 1);
+}
 
 staffRouter.get(
   '/staff',
@@ -30,8 +43,32 @@ staffRouter.get(
       params.push(`%${String(req.query.q)}%`);
       where = `WHERE first_name ILIKE $1 OR last_name ILIKE $1`;
     }
-    const staff = await query(`SELECT * FROM staff ${where} ORDER BY last_name, first_name`, params);
-    res.json(staff);
+    const staff = await query<Record<string, any>>(`SELECT * FROM staff ${where} ORDER BY last_name, first_name`, params);
+    const year = new Date().getFullYear();
+    const yearStart = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+    const absences = await query<Record<string, any>>(
+      `SELECT staff_id, start_date, end_date FROM absences
+       WHERE type = 'URLAUB' AND start_date <= $1 AND end_date >= $2`,
+      [yearEnd, yearStart],
+    );
+    const usedByStaff: Record<number, number> = {};
+    for (const absence of absences) {
+      const start = dayString(absence.start_date) < yearStart ? yearStart : dayString(absence.start_date);
+      const end = dayString(absence.end_date) > yearEnd ? yearEnd : dayString(absence.end_date);
+      if (start > end) continue;
+      usedByStaff[Number(absence.staff_id)] = (usedByStaff[Number(absence.staff_id)] || 0) + daysInclusive(start, end);
+    }
+    res.json(
+      staff.map((row) => {
+        const used = usedByStaff[Number(row.id)] || 0;
+        return {
+          ...row,
+          used_vacation_days: used,
+          vacation_balance: Number(row.vacation_days ?? 30) - used,
+        };
+      }),
+    );
   }),
 );
 
@@ -103,9 +140,88 @@ interface ShiftRow {
 
 const SHIFT_TYPE_LABELS: Record<string, string> = {
   FRUEH: 'Frühschicht',
-  SPAE: 'Spätschicht',
+  SPAET: 'Spätschicht',
   NACHT: 'Nachtschicht',
 };
+
+function addDays(value: Date | string, days: number): string {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+staffRouter.post(
+  '/shifts/copy-week',
+  asyncHandler(async (req, res) => {
+    required(req.body, ['week_start']);
+    const weekStart = String(req.body.week_start);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new HttpError(400, 'Ungültiges Startdatum.');
+    const sourceFrom = addDays(weekStart, -7);
+    const sourceTo = addDays(weekStart, -1);
+    const sourceShifts = await query(
+      `SELECT * FROM shifts WHERE shift_date >= $1 AND shift_date <= $2 ORDER BY shift_date, start_time`,
+      [sourceFrom, sourceTo],
+    );
+    let copied = 0;
+    for (const shift of sourceShifts) {
+      const targetDate = addDays(shift.shift_date as Date | string, 7);
+      const existing = await queryOne(
+        'SELECT id FROM shifts WHERE staff_id = $1 AND shift_date = $2 AND start_time = $3 AND end_time = $4',
+        [shift.staff_id, targetDate, shift.start_time, shift.end_time],
+      );
+      if (existing) continue;
+      await query(
+        `INSERT INTO shifts (staff_id, shift_date, start_time, end_time, shift_type, note)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [shift.staff_id, targetDate, shift.start_time, shift.end_time, shift.shift_type, shift.note],
+      );
+      copied += 1;
+    }
+    res.json({ copied });
+  }),
+);
+
+staffRouter.get(
+  '/shifts/print',
+  asyncHandler(async (req, res) => {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (req.query.from) {
+      params.push(String(req.query.from));
+      conditions.push(`s.shift_date >= $${params.length}`);
+    }
+    if (req.query.to) {
+      params.push(String(req.query.to));
+      conditions.push(`s.shift_date <= $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const shifts = await query(
+      `SELECT s.*, p.first_name, p.last_name
+       FROM shifts s JOIN staff p ON p.id = s.staff_id
+       ${where}
+       ORDER BY s.shift_date, s.start_time`,
+      params,
+    );
+    const rows = shifts.map((shift) => [
+      formatDate(shift.shift_date),
+      `${shift.last_name}, ${shift.first_name}`,
+      String(shift.start_time).slice(0, 5),
+      String(shift.end_time).slice(0, 5),
+      SHIFT_TYPE_LABELS[String(shift.shift_type)] ?? shift.shift_type,
+      shift.note || '–',
+    ]);
+    const period = req.query.from && req.query.to
+      ? `${formatDate(req.query.from)} – ${formatDate(req.query.to)}`
+      : 'Gesamter Dienstplan';
+    const body = `
+      <h1>Dienstplan</h1>
+      <p class="muted">${htmlEsc(period)} · Ausdruck aus PflegERP</p>
+      ${tableHtml(['Datum', 'Mitarbeiter/in', 'Von', 'Bis', 'Schicht', 'Notiz'], rows)}
+    `;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(printLayout('Dienstplan', body));
+  }),
+);
 
 function icsEscape(value: unknown): string {
   return String(value ?? '')
