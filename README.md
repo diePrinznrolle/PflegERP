@@ -10,11 +10,11 @@ zum Einzel-Download bereit – pro Version **eine komplette ZIP und drei Install
 
 - **pflegerp-komplett.zip** – Komplettpaket (Windows): entpacken und `start-windows.bat` doppelklicken.
   Server und App starten automatisch, kein Installer nötig. In der ZIP ist auch die Setup.exe enthalten.
-- **PflegERP Setup 1.0.0.exe** – Installer (Windows): Setup.exe ausführen und das Programm installieren.
+- **PflegERP-Windows-Installer.zip** – Windows-Installer: entpacken, dann `PflegERP Setup 1.0.0.exe` ausführen.
   Der Server startet und stoppt automatisch mit der App; Updates lädt die App im Hintergrund herunter.
-- **PflegERP Setup 1.0.0.dmg** – Installer (Mac, Apple Silicon M1 und neuer): DMG öffnen und PflegERP
-  in den Programme-Ordner ziehen. Beim ersten Start Rechtsklick → „Öffnen" (App ist nicht zertifiziert).
-- **PflegERP Setup 1.0.0.AppImage** – Installer (Linux, 64-Bit): Datei direkt ausführen.
+- **PflegERP-Mac-Installer.zip** – Mac-Installer (Apple Silicon M1 und neuer): entpacken, DMG öffnen und
+  PflegERP in den Programme-Ordner ziehen. Beim ersten Start Rechtsklick → „Öffnen" (App ist nicht zertifiziert).
+- **PflegERP-Linux-Installer.zip** – Linux-Installer (64-Bit): entpacken, dann die AppImage-Datei direkt ausführen.
 
 Der automatische Hintergrund-Update-Download ist derzeit für die Windows-Installation aktiv;
 auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.

@@ -66,7 +66,8 @@ let pendingInstallPath: string | null = null;
 
 interface ReleaseInfo {
   tag: string;
-  exeUrl: string | null;
+  installerUrl: string | null;
+  installerName: string | null;
   releaseUrl: string;
 }
 
@@ -81,9 +82,10 @@ function isInstalledVariant(): boolean {
   return /\\(Program Files|Programs)\\/i.test(process.execPath);
 }
 
-function updateFilePath(tag: string): string {
+function updateFilePath(tag: string, fileName: string): string {
   const safeTag = tag.replace(/^v/i, '').replace(/[^0-9.]/g, '');
-  return path.join(app.getPath('temp'), `pflegerp-update-${safeTag}.exe`);
+  const ext = fileName.toLowerCase().endsWith('.zip') ? 'zip' : 'exe';
+  return path.join(app.getPath('temp'), `pflegerp-update-${safeTag}.${ext}`);
 }
 
 async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
@@ -97,8 +99,15 @@ async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
   }>;
   const release = releases.find((entry) => !entry.draft);
   if (!release) return null;
-  const exe = release.assets.find((asset) => asset.name.endsWith('.exe'));
-  return { tag: release.tag_name, exeUrl: exe?.browser_download_url ?? null, releaseUrl: release.html_url };
+  const installer =
+    release.assets.find((asset) => /windows-installer\.zip$/i.test(asset.name)) ??
+    release.assets.find((asset) => asset.name.endsWith('.exe'));
+  return {
+    tag: release.tag_name,
+    installerUrl: installer?.browser_download_url ?? null,
+    installerName: installer?.name ?? null,
+    releaseUrl: release.html_url,
+  };
 }
 
 async function downloadUpdate(url: string, target: string, onProgress: (percent: number) => void): Promise<void> {
@@ -131,18 +140,18 @@ async function checkForUpdates(): Promise<{ updateAvailable: boolean; version?: 
       return { updateAvailable: false };
     }
     const version = displayVersion(release.tag);
-    if (!isInstalledVariant() || !release.exeUrl) {
+    if (!isInstalledVariant() || !release.installerUrl || !release.installerName) {
       sendUpdateState({ status: 'available', version, downloadUrl: release.releaseUrl });
       return { updateAvailable: true, version };
     }
-    const target = updateFilePath(release.tag);
+    const target = updateFilePath(release.tag, release.installerName);
     if (fs.existsSync(target)) {
       pendingInstallPath = target;
       sendUpdateState({ status: 'downloaded', version });
       return { updateAvailable: true, version };
     }
     sendUpdateState({ status: 'downloading', version, percent: 0 });
-    await downloadUpdate(release.exeUrl, target, (percent) => {
+    await downloadUpdate(release.installerUrl, target, (percent) => {
       sendUpdateState({ status: 'downloading', version, percent });
     });
     pendingInstallPath = target;
@@ -205,7 +214,9 @@ ipcMain.handle('pflegerp:check-updates', async () => checkForUpdates());
 ipcMain.handle('pflegerp:install-update', async () => {
   const target = pendingInstallPath;
   if (!target || !fs.existsSync(target)) return { ok: false };
-  const command = `Start-Sleep -Seconds 3; Start-Process -FilePath '${target}' -ArgumentList '/S'`;
+  const command = target.toLowerCase().endsWith('.zip')
+    ? `Start-Sleep -Seconds 3; Expand-Archive -LiteralPath '${target}' -DestinationPath '${target}.dir' -Force; $exe = Get-ChildItem '${target}.dir' -Filter *.exe -Recurse | Select-Object -First 1; Start-Process -FilePath $exe.FullName -ArgumentList '/S'`
+    : `Start-Sleep -Seconds 3; Start-Process -FilePath '${target}' -ArgumentList '/S'`;
   spawn('powershell', ['-NoProfile', '-WindowStyle', 'hidden', '-Command', command], {
     detached: true,
     stdio: 'ignore',
