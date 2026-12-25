@@ -19,6 +19,10 @@ import { notificationsRouter, sendReminders } from './routes/reminders';
 import { residentsRouter } from './routes/residents';
 import { staffRouter } from './routes/staff';
 import { usersRouter } from './routes/users';
+import { vitalSignsRouter } from './routes/vital-signs';
+import { absencesRouter } from './routes/absences';
+import { importRouter } from './routes/import';
+import { startAutoBackup } from './backup';
 
 const app = express();
 
@@ -86,6 +90,9 @@ app.use('/api/tasks', tasksRouter);
 app.use('/api/attachments', attachmentsRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/updates', updatesRouter);
+app.use('/api/vital-signs', vitalSignsRouter);
+app.use('/api/absences', absencesRouter);
+app.use('/api/import', importRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
@@ -111,6 +118,7 @@ runMigrations()
     app.listen(config.port, () => {
       console.log(`PflegERP Backend lauscht auf Port ${config.port}`);
       sendReminders().catch((error) => console.error('Erinnerungsversand fehlgeschlagen:', error));
+      startAutoBackup();
     });
   })
   .catch((error) => {

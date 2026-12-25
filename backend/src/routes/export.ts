@@ -1,6 +1,9 @@
 import { Router } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
 import { PoolClient } from 'pg';
 import { requireAuth, requireRole } from '../auth';
+import { BACKUP_DIR, createBackupData, listBackups } from '../backup';
 import { pool, query } from '../db';
 import { asyncHandler, HttpError } from '../http';
 
@@ -72,69 +75,34 @@ exportRouter.get(
   }),
 );
 
-const BACKUP_TABLES = [
-  'users',
-  'residents',
-  'tasks',
-  'documentation_templates',
-  'staff',
-  'shifts',
-  'documentation_entries',
-  'invoices',
-  'invoice_items',
-  'qm_goals',
-  'qm_measures',
-  'qm_audits',
-  'qm_audit_items',
-  'audit_log',
-];
-
-const DATE_COLUMNS: Record<string, string[]> = {
-  residents: ['birth_date', 'admission_date'],
-  staff: ['hire_date'],
-  shifts: ['shift_date'],
-  documentation_entries: ['entry_date'],
-  invoices: ['issue_date', 'due_date'],
-  qm_goals: ['target_date'],
-  qm_measures: ['due_date'],
-  qm_audits: ['audit_date'],
-  tasks: ['due_date'],
-};
-
-function normalizeRows(table: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
-  const columns = DATE_COLUMNS[table] ?? [];
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return rows.map((row) => {
-    const copy = { ...row };
-    for (const column of columns) {
-      const value = copy[column];
-      if (!value) continue;
-      if (value instanceof Date) {
-        copy[column] = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-      } else {
-        copy[column] = String(value).slice(0, 10);
-      }
-    }
-    return copy;
-  });
-}
-
 exportRouter.get(
   '/backup',
   requireAuth,
   requireRole('GESCHAEFTSFUEHRUNG'),
   asyncHandler(async (_req, res) => {
-    const data: Record<string, unknown[]> = {};
-    for (const table of BACKUP_TABLES) {
-      const rows = await query(`SELECT * FROM ${table}`);
-      data[table] = normalizeRows(table, rows as Record<string, unknown>[]);
-    }
-    const attachmentRows = await query(
-      `SELECT id, resident_id, file_name, file_type, uploaded_by, created_at, encode(file_data, 'base64') AS file_data_base64
-       FROM attachments`,
-    );
-    data['attachments'] = attachmentRows as Record<string, unknown>[];
-    res.json({ version: 1, created_at: new Date().toISOString(), data });
+    res.json(await createBackupData());
+  }),
+);
+
+exportRouter.get(
+  '/backup/list',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (_req, res) => {
+    res.json(await listBackups());
+  }),
+);
+
+exportRouter.get(
+  '/backup/file/:name',
+  requireAuth,
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (req, res) => {
+    const name = String(req.params.name);
+    if (!/^pflegerp-backup-[\d-]+\.json$/.test(name)) throw new HttpError(400, 'Ungültiger Dateiname.');
+    const filePath = path.join(BACKUP_DIR, name);
+    if (!fs.existsSync(filePath)) throw new HttpError(404, 'Backup nicht gefunden.');
+    res.download(filePath, name);
   }),
 );
 
@@ -151,7 +119,9 @@ const DELETE_ORDER = [
   'documentation_entries',
   'invoices',
   'qm_goals',
+  'absences',
   'staff',
+  'vital_signs',
   'residents',
   'audit_log',
   'users',
@@ -173,6 +143,8 @@ const INSERT_ORDER = [
   'qm_audits',
   'qm_audit_items',
   'audit_log',
+  'vital_signs',
+  'absences',
 ];
 
 async function restoreBackup(data: Record<string, unknown[]>): Promise<void> {
