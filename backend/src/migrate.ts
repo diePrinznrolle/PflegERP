@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS residents (
   emergency_notes TEXT,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   archived_at TIMESTAMP,
+  deleted_at TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -330,6 +331,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS allergies TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS vacation_days INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
@@ -342,6 +344,7 @@ ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUE
 
 export async function runMigrations(): Promise<void> {
   await pool.query(SCHEMA_SQL);
+  await pool.query("DELETE FROM residents WHERE deleted_at < NOW() - INTERVAL '30 days'");
   for (const template of documentationTemplates) {
     await pool.query(
       `INSERT INTO documentation_templates (template_key, category, title, content, is_custom)

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { query } from './db';
-import { getSetting } from './settings';
+import { getSetting, setSetting } from './settings';
 
 export const BACKUP_DIR =
   process.env.PFLEGERP_BACKUP_DIR ||
@@ -15,7 +15,26 @@ export async function getBackupDir(): Promise<string> {
   return (await getSetting('backup_dir')) || BACKUP_DIR;
 }
 
-const BACKUP_TABLES = [
+export async function getAutoBackupEnabled(): Promise<boolean> {
+  return (await getSetting('auto_backup_enabled')) !== 'false';
+}
+
+export async function setAutoBackupEnabled(enabled: boolean): Promise<void> {
+  await setSetting('auto_backup_enabled', enabled ? 'true' : 'false');
+}
+
+export async function getBackupStatus(): Promise<Record<string, unknown>> {
+  const [files, autoEnabled] = await Promise.all([listBackups(), getAutoBackupEnabled()]);
+  const last = files[0];
+  const reminder = !last || Date.now() - new Date(last.created_at).getTime() > 2 * 86400000;
+  return {
+    auto_enabled: autoEnabled,
+    last_backup_at: last?.created_at ?? null,
+    reminder,
+  };
+}
+
+export const BACKUP_TABLES = [
   'users',
   'residents',
   'tasks',
@@ -141,6 +160,7 @@ export async function runAutoBackupIfDue(): Promise<void> {
   if (autoBackupRunning) return;
   autoBackupRunning = true;
   try {
+    if (!(await getAutoBackupEnabled())) return;
     const files = await listBackups();
     const today = localDateStamp();
     if (!files.some((file) => file.name.includes(today))) {

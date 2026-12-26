@@ -7,8 +7,13 @@ contextBridge.exposeInMainWorld('pflegerp', {
   selectDirectory: () => ipcRenderer.invoke('pflegerp:select-directory'),
   openExternal: (url: string) => ipcRenderer.invoke('pflegerp:open-external', url),
   checkUpdates: () => ipcRenderer.invoke('pflegerp:check-updates'),
+  getVariant: () => ipcRenderer.invoke('pflegerp:get-variant'),
   installUpdate: () => ipcRenderer.invoke('pflegerp:install-update'),
   onUpdateState: (callback: (state: Record<string, unknown>) => void) => {
     ipcRenderer.on('pflegerp:update-state', (_event, state) => callback(state));
   },
+  onBackupPrompt: (callback: () => void) => {
+    ipcRenderer.on('pflegerp:backup-prompt', () => callback());
+  },
+  backupPromptResult: (result: string) => ipcRenderer.invoke('pflegerp:backup-prompt-result', result),
 });

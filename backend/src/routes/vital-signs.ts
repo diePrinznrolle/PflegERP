@@ -10,6 +10,37 @@ export const vitalSignsRouter = Router();
 
 vitalSignsRouter.use(requireAuth);
 
+function statistic(rows: Record<string, unknown>[], key: string) {
+  const values = rows.map((row) => Number(row[key])).filter((value) => Number.isFinite(value));
+  if (values.length === 0) return null;
+  return {
+    count: values.length,
+    avg: values.reduce((sum, value) => sum + value, 0) / values.length,
+    min: Math.min(...values),
+    max: Math.max(...values),
+  };
+}
+
+vitalSignsRouter.get(
+  '/stats',
+  asyncHandler(async (req, res) => {
+    const residentId = Number(req.query.resident_id);
+    if (!residentId) throw new HttpError(400, 'resident_id ist erforderlich.');
+    const rows = await query<Record<string, unknown>>(
+      `SELECT blood_pressure_systolic, blood_pressure_diastolic, pulse, temperature, weight
+       FROM vital_signs WHERE resident_id = $1`,
+      [residentId],
+    );
+    res.json({
+      systolic: statistic(rows, 'blood_pressure_systolic'),
+      diastolic: statistic(rows, 'blood_pressure_diastolic'),
+      pulse: statistic(rows, 'pulse'),
+      temperature: statistic(rows, 'temperature'),
+      weight: statistic(rows, 'weight'),
+    });
+  }),
+);
+
 const FIELDS = [
   'resident_id',
   'measured_at',

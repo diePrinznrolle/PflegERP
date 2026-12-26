@@ -79,6 +79,11 @@ residentsRouter.get(
     } else if (req.query.include_archived !== 'true') {
       conditions.push('archived_at IS NULL');
     }
+    if (req.query.trashed === 'true') {
+      conditions.push('deleted_at IS NOT NULL');
+    } else {
+      conditions.push('deleted_at IS NULL');
+    }
     if (req.query.active !== undefined) {
       params.push(req.query.active === 'true');
       conditions.push(`active = $${params.length}`);
@@ -187,6 +192,32 @@ residentsRouter.get(
       return value === null || value === undefined || String(value).trim() === '';
     }).map(([, labelText]) => labelText);
     res.json({ complete: missing.length === 0, missing });
+  }),
+);
+
+residentsRouter.get(
+  '/:id/emergency-card',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    assertResidentAccess(res.locals.user as SessionUser, id);
+    const resident = await getResident(id);
+    const name = `${resident.last_name}, ${resident.first_name}`;
+    const rows = [
+      ['Name', name],
+      ['Geburtsdatum', formatDate(resident.birth_date)],
+      ['Diagnose', resident.diagnosis || '–'],
+      ['Notfallkontakt', resident.emergency_contact_name || '–'],
+      ['Telefon Notfallkontakt', resident.emergency_contact_phone || '–'],
+      ['Allergien', resident.allergies || '–'],
+      ['Notfallhinweise', resident.emergency_notes || '–'],
+    ];
+    const body = `
+      <h1>Notfallkarte: ${htmlEsc(name)}</h1>
+      <p class="muted">Ausdruck aus PflegERP am ${htmlEsc(formatDate(new Date()))}</p>
+      ${tableHtml(['Feld', 'Angabe'], rows)}
+    `;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(printLayout(`Notfallkarte ${name}`, body));
   }),
 );
 
@@ -323,13 +354,24 @@ residentsRouter.delete(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const resident = await getResident(id);
-    await logResidentHistory(
-      id,
-      'DELETED',
-      `${resident.last_name}, ${resident.first_name} endgültig gelöscht`,
-      res.locals.user,
+    if (resident.deleted_at) throw new HttpError(400, 'Bewohner/in befindet sich bereits im Papierkorb.');
+    const rows = await query('UPDATE residents SET deleted_at = NOW() WHERE id = $1 RETURNING *', [id]);
+    await logResidentHistory(id, 'TRASHED', `${resident.last_name}, ${resident.first_name} in den Papierkorb verschoben`, res.locals.user);
+    res.json(rows[0]);
+  }),
+);
+
+residentsRouter.post(
+  '/:id/restore',
+  requireRole('GESCHAEFTSFUEHRUNG'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const rows = await query(
+      'UPDATE residents SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL RETURNING *',
+      [id],
     );
-    await query('DELETE FROM residents WHERE id = $1', [id]);
-    res.json({ ok: true });
+    if (rows.length === 0) throw new HttpError(404, 'Bewohner/in nicht im Papierkorb gefunden.');
+    await logResidentHistory(id, 'RESTORED', 'Bewohner/in aus dem Papierkorb wiederhergestellt', res.locals.user);
+    res.json(rows[0]);
   }),
 );
