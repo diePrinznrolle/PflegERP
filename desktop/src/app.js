@@ -9,10 +9,18 @@ function storedValue(key) {
   return localStorage.getItem(key) || sessionStorage.getItem(key) || '';
 }
 
+function storedUser() {
+  try {
+    return JSON.parse(storedValue('pflegerp.user') || 'null');
+  } catch {
+    return null;
+  }
+}
+
 const state = {
   serverUrl: localStorage.getItem('pflegerp.serverUrl') || defaultServerUrl,
   token: storedValue('pflegerp.token'),
-  user: JSON.parse(storedValue('pflegerp.user') || 'null'),
+  user: storedUser(),
 };
 
 function applyTheme(theme) {
@@ -697,7 +705,7 @@ function renderNav() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'nav-settings';
-    btn.textContent = '⚙ Einstellungen';
+    btn.textContent = 'Einstellungen';
     btn.dataset.view = 'settings';
     if (currentView === 'settings') btn.classList.add('active');
     btn.onclick = () => navigate('settings');
@@ -856,13 +864,15 @@ let residentsShowArchived = false;
 
 async function renderResidents() {
   const rows = await api(residentsShowArchived ? '/api/residents?archived=true' : '/api/residents');
+  const isCustomer = state.user?.role === 'KUNDE';
+  const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div><button class="secondary" id="btn-export">CSV-Export</button> ${state.user?.role === 'KUNDE' ? '' : '<button class="secondary" id="btn-import">CSV-Import</button>'} ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''}<button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> <button class="primary" id="btn-add">+ Neuer Bewohner</button></div></div>
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div>${isCustomer ? '' : '<button class="secondary" id="btn-export">CSV-Export</button> <button class="secondary" id="btn-import">CSV-Import</button> '} ${isGF ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''}<button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> ${isCustomer ? '' : '<button class="primary" id="btn-add">+ Neuer Bewohner</button>'}</div></div>
     ${tableHTML(
       [
         {
           label: '',
-          render: (r) => `<input type="checkbox" class="resident-select" data-id="${r.id}" aria-label="Auswählen" />`,
+          render: (r) => (isGF ? `<input type="checkbox" class="resident-select" data-id="${r.id}" aria-label="Auswählen" />` : ''),
         },
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Geburtsdatum', render: (r) => formatDate(r.birth_date) },
@@ -874,25 +884,28 @@ async function renderResidents() {
           label: '',
           className: 'actions',
           render: (r) => {
-            const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
+            if (isCustomer) return '';
             const archiveAction = isGF
               ? `<button class="secondary small extra" data-id="${r.id}" data-action="${r.archived_at ? 'unarchive' : 'archive'}">${r.archived_at ? 'Wiederherstellen' : 'Archivieren'}</button>`
               : '';
-            const detailAction = state.user?.role === 'KUNDE' ? '' : `<button class="secondary small extra" data-id="${r.id}">Akte</button>`;
+            const detailAction = `<button class="secondary small extra" data-id="${r.id}">Akte</button>`;
             return actionsHTML(r.id, { remove: isGF, extra: detailAction + archiveAction });
           },
         },
       ],
       rows,
     )}`;
-  document.querySelector('#btn-export').onclick = async () => {
-    try {
-      const csv = await fetchText('/api/export/residents.csv');
-      await saveTextFile('bewohner.csv', csv);
-    } catch (error) {
-      toast(error.message);
-    }
-  };
+  const exportBtn = document.querySelector('#btn-export');
+  if (exportBtn) {
+    exportBtn.onclick = async () => {
+      try {
+        const csv = await fetchText('/api/export/residents.csv');
+        await saveTextFile('bewohner.csv', csv);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
   document.querySelector('#btn-archived').onclick = () => {
     residentsShowArchived = !residentsShowArchived;
     navigate('residents');
@@ -932,12 +945,15 @@ async function renderResidents() {
     };
     input.click();
   };
-  document.querySelector('#btn-add').onclick = () =>
-    formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
-      const result = await api('/api/residents', { method: 'POST', body: data });
-      toast(result.warning || 'Bewohner/in angelegt.');
-      navigate('residents');
-    });
+  const addBtn = document.querySelector('#btn-add');
+  if (addBtn) {
+    addBtn.onclick = () =>
+      formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
+        const result = await api('/api/residents', { method: 'POST', body: data });
+        toast(result.warning || 'Bewohner/in angelegt.');
+        navigate('residents');
+      });
+  }
   bindActions(rows, {
     onEdit: (row) =>
       formModal('Bewohner/in bearbeiten', residentFields, row, async (data) => {
@@ -969,7 +985,7 @@ function showImportPreview(csv, preview, kind = 'residents') {
   const modal = document.querySelector('#modal');
   modal.innerHTML = `
     <div class="modal-box">
-      <h2>Bewohner importieren</h2>
+      <h2>${kind === 'staff' ? 'Personal importieren' : 'Bewohner importieren'}</h2>
       <p><strong>${preview.rows.length}</strong> gültige Zeilen werden importiert.</p>
       ${preview.errors.length ? `<div class="error"><strong>Hinweise:</strong><ul>${preview.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       <div class="form-actions">
@@ -1394,7 +1410,7 @@ async function renderCrudModule(config) {
         {
           label: '',
           className: 'actions',
-          render: (row) => actionsHTML(row.id, { edit: config.edit !== false, remove: true }),
+          render: (row) => actionsHTML(row.id, { edit: config.edit !== false, remove: config.remove ? config.remove(row) : true }),
         },
       ],
       rows,
@@ -1425,6 +1441,7 @@ async function renderAssets() {
     title: 'Schlüssel & Zubehör',
     view: 'assets',
     endpoint: '/api/assets',
+    remove: () => state.user?.role === 'GESCHAEFTSFUEHRUNG',
     fields: async () => {
       const staff = await api('/api/staff');
       return [
@@ -1516,6 +1533,7 @@ async function renderMessages() {
     view: 'messages',
     endpoint: '/api/messages',
     edit: false,
+    remove: (row) => row.sender_id === state.user?.id || state.user?.role === 'GESCHAEFTSFUEHRUNG',
     fields: async () => {
       const users = await api('/api/users');
       return [
@@ -1724,7 +1742,7 @@ async function renderShifts() {
     const dateStr = `${year}-${shiftPad(month)}-${shiftPad(day)}`;
     const dayShifts = rows.filter((s) => String(s.shift_date).slice(0, 10) === dateStr);
     calendarCells += `<div class="cal-day"><div class="cal-num">${day}</div>${dayShifts
-      .map((s) => `<div class="cal-shift">${esc(s.staff_last_name)} ${esc(String(s.start_time).slice(0, 5))}${isAbsent(s) ? ' <span class="absence-conflict">⚠</span>' : ''}</div>`)
+      .map((s) => `<div class="cal-shift">${esc(s.staff_last_name)} ${esc(String(s.start_time).slice(0, 5))}${isAbsent(s) ? ' <span class="absence-conflict">!</span>' : ''}</div>`)
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
@@ -1928,12 +1946,13 @@ function mountTemplateAutofill(form, templates) {
 }
 
 async function renderDocumentation() {
+  const isCustomer = state.user?.role === 'KUNDE';
   const [rows, templates] = await Promise.all([
     api('/api/documentation'),
     api('/api/documentation/templates').catch(() => []),
   ]);
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Pflegedokumentation</h2><button class="primary" id="btn-add">+ Neuer Eintrag</button></div>
+    <div class="page-header"><h2>Pflegedokumentation</h2>${isCustomer ? '' : '<button class="primary" id="btn-add">+ Neuer Eintrag</button>'}</div>
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.entry_date) },
@@ -1941,23 +1960,26 @@ async function renderDocumentation() {
         { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Autor', render: (r) => esc(r.author_name || '–') },
-        { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: true }) },
+        { label: '', className: 'actions', render: (r) => (isCustomer ? '' : actionsHTML(r.id, { remove: true })) },
       ],
       rows,
     )}`;
-  document.querySelector('#btn-add').onclick = () =>
-    formModal(
-      'Neuer Dokumentationseintrag',
-      documentationFields(templates),
-      { entry_date: today(), category: 'PFLEGEVERLAUF' },
-      async (data) => {
-        delete data.template;
-        await api('/api/documentation', { method: 'POST', body: data });
-        toast('Eintrag gespeichert.');
-        navigate('documentation');
-      },
-      { onMount: (form) => mountTemplateAutofill(form, templates) },
-    );
+  const addBtn = document.querySelector('#btn-add');
+  if (addBtn) {
+    addBtn.onclick = () =>
+      formModal(
+        'Neuer Dokumentationseintrag',
+        documentationFields(templates),
+        { entry_date: today(), category: 'PFLEGEVERLAUF' },
+        async (data) => {
+          delete data.template;
+          await api('/api/documentation', { method: 'POST', body: data });
+          toast('Eintrag gespeichert.');
+          navigate('documentation');
+        },
+        { onMount: (form) => mountTemplateAutofill(form, templates) },
+      );
+  }
   bindActions(rows, {
     onEdit: (row) =>
       formModal('Eintrag bearbeiten', documentationFields(templates), row, async (data) => {
@@ -3019,6 +3041,10 @@ searchResults.onclick = (event) => {
   if (!button) return;
   hideSearchResults();
   searchInput.value = '';
+  if (state.user?.role === 'KUNDE') {
+    navigate(button.dataset.type === 'documentation' ? 'documentation' : 'residents');
+    return;
+  }
   if (button.dataset.type === 'resident') {
     showResidentDetail(Number(button.dataset.id));
   } else if (button.dataset.type === 'documentation') {

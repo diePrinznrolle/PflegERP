@@ -4,7 +4,7 @@ import { requireAuth } from '../auth';
 import { pool, query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick } from '../util';
-import { formatDate, printLayout, tableHtml } from '../print';
+import { formatDate, htmlEsc, printLayout, tableHtml } from '../print';
 
 type Row = Record<string, any>;
 
@@ -73,9 +73,9 @@ invoicesRouter.get(
     if (!invoice) throw new HttpError(404, 'Rechnung nicht gefunden.');
     const items = await query<Row>('SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY id', [id]);
     const body = `
-      <h1>Mahnung ${invoice.invoice_number}</h1>
+      <h1>Mahnung ${htmlEsc(invoice.invoice_number)}</h1>
       <p>Rechnung vom ${formatDate(invoice.issue_date)}, fällig am ${formatDate(invoice.due_date)}</p>
-      <p><strong>Debitor:</strong> ${invoice.resident_last_name ? `${invoice.resident_last_name}, ${invoice.resident_first_name}` : '–'}</p>
+      <p><strong>Debitor:</strong> ${invoice.resident_last_name ? htmlEsc(`${invoice.resident_last_name}, ${invoice.resident_first_name}`) : '–'}</p>
       ${tableHtml(
         ['Position', 'Menge', 'Einzelpreis'],
         items.map((item) => [item.description, item.quantity, `${Number(item.unit_price).toFixed(2)} €`]),
