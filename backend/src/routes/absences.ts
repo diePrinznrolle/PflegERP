@@ -119,7 +119,8 @@ absencesRouter.put(
 absencesRouter.delete(
   '/:id',
   asyncHandler(async (req, res) => {
-    await query('DELETE FROM absences WHERE id = $1', [Number(req.params.id)]);
+    const rows = await query('DELETE FROM absences WHERE id = $1 RETURNING id', [Number(req.params.id)]);
+    if (rows.length === 0) throw new HttpError(404, 'Abwesenheit nicht gefunden.');
     res.json({ ok: true });
   }),
 );

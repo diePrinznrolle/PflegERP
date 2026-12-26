@@ -60,8 +60,10 @@ attachmentsRouter.get(
       [Number(req.params.id)],
     );
     if (!file) throw new HttpError(404, 'Datei nicht gefunden.');
-    res.setHeader('Content-Type', file.file_type || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${file.file_name}"`);
+    const contentType = String(file.file_type || 'application/octet-stream').replace(/[\r\n]/g, '');
+    const fileName = file.file_name.replace(/[\r\n"\\]/g, '_');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.send(file.file_data);
   }),
 );

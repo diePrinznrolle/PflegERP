@@ -47,7 +47,7 @@ export async function requireAuth(
 }
 
 export function requireRole(...roles: string[]) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return (_req: Request, res: Response, next: NextFunction): void => {
     const user = res.locals.user as SessionUser | undefined;
     if (!user || !roles.includes(user.role)) {
       next(new HttpError(403, 'Keine Berechtigung für diese Aktion.'));

@@ -64,23 +64,28 @@ export async function sendReminders(): Promise<number> {
   const to = process.env.SMTP_TO || process.env.SEED_ADMIN_EMAIL || 'admin@pflegerp.local';
   const from = process.env.SMTP_FROM || 'pflegerp@localhost';
 
-  const lines: string[] = [];
+  const pending: Array<{ kind: string; refId: number; text: string }> = [];
   for (const item of items) {
-    const inserted = await query(
-      'INSERT INTO email_log (kind, ref_id, sent_on) VALUES ($1, $2, CURRENT_DATE) ON CONFLICT DO NOTHING RETURNING id',
+    const existing = await query(
+      'SELECT id FROM email_log WHERE kind = $1 AND ref_id = $2 AND sent_on = CURRENT_DATE',
       [item.kind, item.refId],
     );
-    if (inserted.length === 0) continue;
-    lines.push(item.text);
+    if (existing.length === 0) pending.push(item);
   }
-  if (lines.length === 0) return 0;
+  if (pending.length === 0) return 0;
 
-  const text = `Folgende Erinnerungen sind fällig:\n\n${lines.join('\n')}`;
+  const text = `Folgende Erinnerungen sind fällig:\n\n${pending.map((item) => item.text).join('\n')}`;
   await transporter.sendMail({ from, to, subject: 'PflegERP Erinnerungen', text });
+  for (const item of pending) {
+    await query(
+      'INSERT INTO email_log (kind, ref_id, sent_on) VALUES ($1, $2, CURRENT_DATE) ON CONFLICT DO NOTHING',
+      [item.kind, item.refId],
+    );
+  }
   if (!process.env.SMTP_HOST) {
     console.log(`[PflegERP] SMTP nicht konfiguriert – E-Mail (jsonTransport) an ${to}:\n${text}`);
   } else {
-    console.log(`[PflegERP] Erinnerungs-E-Mail an ${to} gesendet (${lines.length} Punkte).`);
+    console.log(`[PflegERP] Erinnerungs-E-Mail an ${to} gesendet (${pending.length} Punkte).`);
   }
-  return lines.length;
+  return pending.length;
 }

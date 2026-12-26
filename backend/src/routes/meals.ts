@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth';
-import { query, queryOne } from '../db';
+import { query } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick } from '../util';
 

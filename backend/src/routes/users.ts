@@ -52,7 +52,14 @@ usersRouter.patch(
   requireRole('GESCHAEFTSFUEHRUNG'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const data = pick(req.body, ['name', 'role', 'active', 'resident_id']);
+    const data = pick(req.body, ['name', 'email', 'role', 'active', 'resident_id']);
+    if (data.email !== undefined) {
+      const email = String(data.email ?? '').trim().toLowerCase();
+      if (!email) throw new HttpError(400, 'E-Mail ist erforderlich.');
+      const existing = await queryOne('SELECT id FROM users WHERE email = $1 AND id <> $2', [email, id]);
+      if (existing) throw new HttpError(409, 'Diese E-Mail ist bereits vergeben.');
+      data.email = email;
+    }
     if (data.role && data.role !== 'KUNDE') data.resident_id = null;
     if (data.role !== undefined && !ROLES.includes(String(data.role))) {
       throw new HttpError(400, 'Ungültige Rolle.');

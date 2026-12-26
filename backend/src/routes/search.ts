@@ -20,7 +20,11 @@ searchRouter.get(
     const isCustomer = user.role === 'KUNDE';
     const [residents, staff, tasks, documentation] = await Promise.all([
       isCustomer
-        ? query('SELECT id, first_name, last_name FROM residents WHERE id = $1', [user.resident_id])
+        ? query(
+            `SELECT id, first_name, last_name FROM residents
+             WHERE id = $1 AND archived_at IS NULL AND (first_name ILIKE $2 OR last_name ILIKE $2)`,
+            [user.resident_id, pattern],
+          )
         : query(
             `SELECT id, first_name, last_name FROM residents
              WHERE archived_at IS NULL AND (first_name ILIKE $1 OR last_name ILIKE $1)

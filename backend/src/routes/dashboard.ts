@@ -14,8 +14,8 @@ function dayString(value: unknown): string {
 
 function upcomingDays(value: unknown): number | null {
   if (!value) return null;
-  const [year, month, day] = dayString(value).split('-').map(Number);
-  if (!year || !month || !day) return null;
+  const [, month, day] = dayString(value).split('-').map(Number);
+  if (!month || !day) return null;
   const now = new Date();
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   let candidate = Date.UTC(now.getUTCFullYear(), month - 1, day);
