@@ -40,6 +40,13 @@ function backendEntry(): string | null {
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
 }
 
+function programRoot(): string {
+  if (process.resourcesPath && fs.existsSync(path.join(process.resourcesPath, 'backend'))) {
+    return path.dirname(process.resourcesPath);
+  }
+  return path.join(__dirname, '..', '..');
+}
+
 async function ensureServer(): Promise<void> {
   if (await isServerUp()) return;
   const entry = backendEntry();
@@ -54,6 +61,7 @@ async function ensureServer(): Promise<void> {
       ELECTRON_RUN_AS_NODE: '1',
       PFLEGERP_PORT: String(SERVER_PORT),
       PFLEGERP_DATA_DIR: dataDir,
+      PFLEGERP_PROGRAM_DIR: programRoot(),
       PFLEGERP_SHUTDOWN_TOKEN: serverShutdownToken,
     },
     stdio: ['ignore', logFd, logFd],
@@ -70,6 +78,8 @@ const RELEASES_URL = 'https://api.github.com/repos/diePrinznrolle/PflegERP/relea
 const UPDATE_HEADERS = { 'User-Agent': 'PflegERP-UpdateChecker', Accept: 'application/vnd.github+json' };
 let pendingInstallPath: string | null = null;
 let updateCheckRunning = false;
+let backupPromptPending = false;
+let skipBackupPrompt = false;
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 interface ReleaseInfo {
@@ -151,7 +161,12 @@ async function checkForUpdates(): Promise<{ updateAvailable: boolean; version?: 
     }
     const version = displayVersion(release.tag);
     if (!isInstalledVariant() || !release.installerUrl || !release.installerName) {
-      sendUpdateState({ status: 'available', version, downloadUrl: release.releaseUrl });
+      sendUpdateState({
+        status: 'available',
+        version,
+        downloadUrl: release.releaseUrl,
+        variant: isInstalledVariant() ? 'installer' : 'folder',
+      });
       return { updateAvailable: true, version };
     }
     const target = updateFilePath(release.tag, release.installerName);
@@ -248,12 +263,29 @@ async function shutdownServer(): Promise<void> {
 }
 
 app.on('before-quit', (event) => {
+  const windows = BrowserWindow.getAllWindows();
+  if (isInstalledVariant() && !skipBackupPrompt && !backupPromptPending && windows.length > 0) {
+    event.preventDefault();
+    backupPromptPending = true;
+    for (const win of windows) {
+      win.webContents.send('pflegerp:backup-prompt');
+    }
+    return;
+  }
   if (!serverProcess || serverStopRequested) return;
   serverStopRequested = true;
   event.preventDefault();
   shutdownServer().finally(() => {
     app.quit();
   });
+});
+
+ipcMain.handle('pflegerp:backup-prompt-result', async (_event, result: string) => {
+  backupPromptPending = false;
+  if (result === 'continue') {
+    skipBackupPrompt = true;
+    app.quit();
+  }
 });
 
 ipcMain.handle('pflegerp:save-file', async (_event, filename: string, content: string) => {
@@ -287,7 +319,13 @@ ipcMain.handle('pflegerp:print-html', async (_event, filename: string, html: str
 ipcMain.handle('pflegerp:select-directory', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
   if (canceled || !filePaths.length) return { canceled: true };
-  return { canceled: false, filePath: filePaths[0] };
+  const selected = filePaths[0];
+  const root = programRoot();
+  const relative = path.relative(path.resolve(root), path.resolve(selected));
+  if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) {
+    return { canceled: false, error: 'Der Backup-Ordner darf nicht im Programmordner liegen.' };
+  }
+  return { canceled: false, filePath: selected };
 });
 
 ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
@@ -296,6 +334,11 @@ ipcMain.handle('pflegerp:open-external', async (_event, url: string) => {
 });
 
 ipcMain.handle('pflegerp:check-updates', async () => checkForUpdates());
+
+ipcMain.handle('pflegerp:get-variant', async () => ({
+  variant: isInstalledVariant() ? 'installer' : 'folder',
+  programRoot: programRoot(),
+}));
 
 function psQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
@@ -351,6 +394,7 @@ ipcMain.handle('pflegerp:install-update', async () => {
       detached: true,
       stdio: 'ignore',
     }).unref();
+    skipBackupPrompt = true;
     app.quit();
     return { ok: true };
   } catch (error) {

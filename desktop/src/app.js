@@ -391,7 +391,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '2.0';
+const APP_VERSION = '2.1';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -424,6 +424,53 @@ function registerUpdateListener() {
   });
 }
 
+let backupPromptListenerRegistered = false;
+
+function registerBackupPromptListener() {
+  if (backupPromptListenerRegistered || !window.pflegerp?.onBackupPrompt) return;
+  backupPromptListenerRegistered = true;
+  window.pflegerp.onBackupPrompt(showBackupPrompt);
+}
+
+function showBackupPrompt() {
+  const modal = document.querySelector('#modal');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>Backup vor dem Beenden</h2>
+      <p>Bitte sichere vor dem Beenden oder der Deinstallation ein Backup deiner Daten.</p>
+      <div class="form-actions">
+        <button type="button" class="primary" id="backup-now">Backup sichern</button>
+        <button type="button" class="secondary" id="backup-skip">Ohne Backup beenden</button>
+        <button type="button" class="secondary" id="backup-cancel">Abbrechen</button>
+      </div>
+    </div>`;
+  modal.classList.add('visible');
+  modal.querySelector('#backup-cancel').onclick = () => {
+    modal.classList.remove('visible');
+    window.pflegerp.backupPromptResult('cancel');
+  };
+  modal.querySelector('#backup-skip').onclick = () => {
+    modal.classList.remove('visible');
+    window.pflegerp.backupPromptResult('continue');
+  };
+  modal.querySelector('#backup-now').onclick = async () => {
+    try {
+      const backup = await api('/api/backup');
+      const filename = `pflegerp-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const result = await window.pflegerp.saveFile(filename, JSON.stringify(backup, null, 2));
+      if (!result?.saved) {
+        toast('Backup wurde nicht gespeichert.');
+        return;
+      }
+      modal.classList.remove('visible');
+      toast('Backup gespeichert.');
+      await window.pflegerp.backupPromptResult('continue');
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+}
+
 function renderUpdateBanner(update) {
   const sidebar = document.querySelector('#sidebar');
   const userBox = document.querySelector('#user-box');
@@ -451,6 +498,19 @@ function renderUpdateBanner(update) {
         <button class="secondary small" id="update-later">Später</button>
       </div>`;
     banner.querySelector('#update-restart').onclick = () => window.pflegerp?.installUpdate();
+    banner.querySelector('#update-later').onclick = () => banner.remove();
+    return;
+  }
+  if (update.variant === 'folder') {
+    banner.innerHTML = `<strong>Neue Version verfügbar</strong>
+      <div class="update-version">(Version ${version})</div>
+      <div>Bitte lade die ZIP von der GitHub-Seite neu herunter, entpacke sie und starte das Programm neu.</div>
+      <div class="update-actions">
+        <button class="primary small" id="update-release">Zum neuesten Release</button>
+        <button class="secondary small" id="update-later">Später</button>
+      </div>`;
+    banner.querySelector('#update-release').onclick = () =>
+      openUpdateUrl(update.downloadUrl || 'https://github.com/diePrinznrolle/PflegERP');
     banner.querySelector('#update-later').onclick = () => banner.remove();
     return;
   }
@@ -554,16 +614,16 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'Notfalldaten und Aktenprüfung in der Bewohnerakte',
-  'Auffällige Vitalwerte werden markiert',
-  'Eigenes Passwort ändern und Passwort-Zwang beim ersten Login',
-  'Gesamtexport, Archivieren und Änderungshistorie pro Bewohner',
-  'Druckansicht und PDF für Bewohnerakte und Dienstplan',
-  'Wiederkehrende Aufgaben und Aufgaben-Zuweisung',
-  'Globale Suche, Belegungsplan und Essensplan',
-  'Aufnahme- und Austritts-Checklisten',
-  'Interne Nachrichten und persönlicher Notizblock',
-  'Berichte mit Diagrammen, Mahnungen und Wochenbericht',
+  'Papierkorb für Bewohner für 30 Tage',
+  'Automatisches Backup mit Schalter, Erinnerungsanzeige und selective Wiederherstellung',
+  'CSV-Exporte für Personal, Dienstplan, Vitalwerte, Dokumentation und Änderungshistorie',
+  'Vitalwerte-Statistik und separate Notfallkarte als PDF',
+  'Erweiterte globale Suche inklusive Rechnungen, Dateinamen und Dokumentationsinhalten',
+  'Warnungen bei doppelten Bettenzuordnungen und überschneidenden Schichten',
+  'Update-Hinweise mit Anleitung und Link für ZIP-/Ordner-Start',
+  'Backup-Speicherort außerhalb des Programmordners',
+  'Notfalldaten, Vitalwerte und Änderungshistorie in der Bewohnerakte',
+  'Berichte, Mahnungen und Wochenbericht als PDF',
 ];
 
 function showWhatsNewIfNeeded() {
@@ -580,6 +640,54 @@ function showWhatsNewIfNeeded() {
   modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
 }
 
+async function maybeConfigureBackupDir() {
+  if (!window.pflegerp?.getVariant || state.user?.role !== 'GESCHAEFTSFUEHRUNG') return;
+  if (localStorage.getItem('pflegerp.backupDirConfigured') === 'true') return;
+  const { variant } = await window.pflegerp.getVariant();
+  if (variant !== 'folder') return;
+  const modal = document.querySelector('#modal');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>Backup-Speicherort</h2>
+      <p>Bitte wähle einen Ordner <strong>außerhalb des Programmordners</strong> für deine Backups.</p>
+      <label>Ordnerpfad<input id="backup-dir-input" type="text" readonly /></label>
+      <div class="form-actions">
+        <button type="button" class="secondary" id="backup-dir-select">Ordner auswählen</button>
+        <button type="button" class="primary" id="backup-dir-save">Speichern</button>
+        <button type="button" class="secondary" id="backup-dir-later">Später</button>
+      </div>
+    </div>`;
+  modal.classList.add('visible');
+  const input = modal.querySelector('#backup-dir-input');
+  modal.querySelector('#backup-dir-select').onclick = async () => {
+    const result = await window.pflegerp.selectDirectory();
+    if (result.error) {
+      toast(result.error);
+      return;
+    }
+    if (!result.canceled) input.value = result.filePath;
+  };
+  modal.querySelector('#backup-dir-later').onclick = () => {
+    localStorage.setItem('pflegerp.backupDirConfigured', 'true');
+    modal.classList.remove('visible');
+  };
+  modal.querySelector('#backup-dir-save').onclick = async () => {
+    const dir = input.value.trim();
+    if (!dir) {
+      toast('Bitte wähle einen Ordner aus.');
+      return;
+    }
+    try {
+      await api('/api/settings/backup-dir', { method: 'PUT', body: { backup_dir: dir } });
+      localStorage.setItem('pflegerp.backupDirConfigured', 'true');
+      modal.classList.remove('visible');
+      toast('Backup-Speicherort gespeichert.');
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+}
+
 function showApp() {
   document.querySelector('#login-view').classList.add('hidden');
   document.querySelector('#app-view').classList.remove('hidden');
@@ -590,6 +698,7 @@ function showApp() {
   renderNav();
   navigate(state.user?.role === 'KUNDE' ? 'residents' : 'dashboard');
   checkForUpdates();
+  maybeConfigureBackupDir();
   showWhatsNewIfNeeded();
 }
 
@@ -852,6 +961,8 @@ const HISTORY_LABELS = {
   ARCHIVED: 'Archiviert',
   UNARCHIVED: 'Wiederhergestellt',
   DELETED: 'Endgültig gelöscht',
+  TRASHED: 'In den Papierkorb verschoben',
+  RESTORED: 'Aus dem Papierkorb wiederhergestellt',
   VITAL_CREATED: 'Vitalwerte erfasst',
   VITAL_UPDATED: 'Vitalwerte bearbeitet',
   VITAL_DELETED: 'Vitalwerte gelöscht',
@@ -861,18 +972,25 @@ const HISTORY_LABELS = {
 };
 
 let residentsShowArchived = false;
+let residentsShowTrash = false;
 
 async function renderResidents() {
-  const rows = await api(residentsShowArchived ? '/api/residents?archived=true' : '/api/residents');
+  const rows = await api(
+    residentsShowTrash
+      ? '/api/residents?trashed=true'
+      : residentsShowArchived
+        ? '/api/residents?archived=true'
+        : '/api/residents',
+  );
   const isCustomer = state.user?.role === 'KUNDE';
   const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div>${isCustomer ? '' : '<button class="secondary" id="btn-export">CSV-Export</button> <button class="secondary" id="btn-import">CSV-Import</button> '} ${isGF ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''}<button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> ${isCustomer ? '' : '<button class="primary" id="btn-add">+ Neuer Bewohner</button>'}</div></div>
+    <div class="page-header"><h2>Bewohner-/Patientenakte</h2><div>${!isCustomer && !residentsShowTrash ? '<button class="secondary" id="btn-export">CSV-Export</button> <button class="secondary" id="btn-import">CSV-Import</button> ' : ''} ${isGF && !residentsShowTrash ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''} ${!residentsShowTrash ? `<button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> ` : ''}${isCustomer ? '' : `<button class="secondary" id="btn-trash">${residentsShowTrash ? 'Aktive anzeigen' : 'Papierkorb'}</button> `}${!isCustomer && !residentsShowTrash ? '<button class="primary" id="btn-add">+ Neuer Bewohner</button>' : ''}</div></div>
     ${tableHTML(
       [
         {
           label: '',
-          render: (r) => (isGF ? `<input type="checkbox" class="resident-select" data-id="${r.id}" aria-label="Auswählen" />` : ''),
+          render: (r) => (isGF && !residentsShowTrash ? `<input type="checkbox" class="resident-select" data-id="${r.id}" aria-label="Auswählen" />` : ''),
         },
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Geburtsdatum', render: (r) => formatDate(r.birth_date) },
@@ -885,6 +1003,11 @@ async function renderResidents() {
           className: 'actions',
           render: (r) => {
             if (isCustomer) return '';
+            if (residentsShowTrash) {
+              return isGF
+                ? `<button class="secondary small extra" data-id="${r.id}" data-action="restore">Wiederherstellen</button>`
+                : '';
+            }
             const archiveAction = isGF
               ? `<button class="secondary small extra" data-id="${r.id}" data-action="${r.archived_at ? 'unarchive' : 'archive'}">${r.archived_at ? 'Wiederherstellen' : 'Archivieren'}</button>`
               : '';
@@ -906,10 +1029,22 @@ async function renderResidents() {
       }
     };
   }
-  document.querySelector('#btn-archived').onclick = () => {
-    residentsShowArchived = !residentsShowArchived;
-    navigate('residents');
-  };
+  const archivedBtn = document.querySelector('#btn-archived');
+  if (archivedBtn) {
+    archivedBtn.onclick = () => {
+      residentsShowTrash = false;
+      residentsShowArchived = !residentsShowArchived;
+      navigate('residents');
+    };
+  }
+  const trashBtn = document.querySelector('#btn-trash');
+  if (trashBtn) {
+    trashBtn.onclick = () => {
+      residentsShowArchived = false;
+      residentsShowTrash = !residentsShowTrash;
+      navigate('residents');
+    };
+  }
   const bulkArchiveBtn = document.querySelector('#btn-bulk-archive');
   if (bulkArchiveBtn) {
     bulkArchiveBtn.onclick = async () => {
@@ -963,6 +1098,12 @@ async function renderResidents() {
       }),
     onDelete: (row) => api(`/api/residents/${row.id}`, { method: 'DELETE' }),
     onExtra: async (row, btn) => {
+      if (btn.dataset.action === 'restore') {
+        await api(`/api/residents/${row.id}/restore`, { method: 'POST' });
+        toast('Bewohner/in aus dem Papierkorb wiederhergestellt.');
+        navigate('residents');
+        return;
+      }
       if (btn.dataset.action === 'archive') {
         await api(`/api/residents/${row.id}/archive`, { method: 'POST' });
         toast('Bewohner/in archiviert.');
@@ -1017,7 +1158,7 @@ async function showResidentDetail(id) {
     toast('Bewohner/in nicht gefunden.');
     return;
   }
-  const [vitals, entries, history, completeness, admission, customFields, discharge] = await Promise.all([
+  const [vitals, entries, history, completeness, admission, customFields, discharge, stats] = await Promise.all([
     api('/api/vital-signs?resident_id=' + id),
     api('/api/documentation?resident_id=' + id),
     api(`/api/residents/${id}/history`),
@@ -1025,6 +1166,7 @@ async function showResidentDetail(id) {
     state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/admission/${id}`),
     state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/custom-fields?resident_id=${id}`),
     state.user?.role === 'KUNDE' ? Promise.resolve([]) : api(`/api/discharge/${id}`),
+    api('/api/vital-signs/stats?resident_id=' + id),
   ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header">
@@ -1032,7 +1174,11 @@ async function showResidentDetail(id) {
       <div>
         <button class="secondary" id="btn-back">← Zurück</button>
         <button class="secondary" id="btn-print-resident">Drucken / PDF</button>
+        <button class="secondary" id="btn-emergency-card">Notfallkarte PDF</button>
         <button class="secondary" id="btn-export-resident">Gesamtexport</button>
+        <button class="secondary" id="btn-vitals-export">Vitalwerte CSV</button>
+        <button class="secondary" id="btn-documentation-export">Dokumentation CSV</button>
+        <button class="secondary" id="btn-history-export">Historie CSV</button>
       </div>
     </div>
     <p class="subtitle">Geburtsdatum: ${esc(formatDate(resident.birth_date))}${resident.diagnosis ? ' · Diagnose: ' + esc(resident.diagnosis) : ''}</p>
@@ -1069,6 +1215,8 @@ async function showResidentDetail(id) {
     <div id="discharge-checklist">
       ${discharge.map((item) => `<label class="checkbox-label"><input type="checkbox" class="discharge-item" data-item="${esc(item.item)}" ${item.done ? 'checked' : ''} /> ${esc(item.item)}</label>`).join('')}
     </div>`}
+    <h3>Vitalwerte-Statistik</h3>
+    ${vitalStatsTable(stats)}
     <h3>Vitalwerte</h3>
     <button class="primary small" id="btn-vital-add">+ Messung erfassen</button>
     <div id="vital-charts" style="margin-top:0.8rem"></div>
@@ -1118,6 +1266,38 @@ async function showResidentDetail(id) {
     try {
       const json = await fetchText(`/api/residents/${id}/export`);
       await saveTextFile(`Bewohner_${resident.last_name}_${resident.first_name}_Export.json`, json);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-emergency-card').onclick = async () => {
+    try {
+      const html = await fetchText(`/api/residents/${id}/emergency-card`);
+      await printHtmlFile(`Notfallkarte_${resident.last_name}_${resident.first_name}.pdf`, html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-vitals-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/vital-signs.csv?resident_id=' + id);
+      await saveTextFile(`Vitalwerte_${resident.last_name}_${resident.first_name}.csv`, csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-documentation-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/documentation.csv?resident_id=' + id);
+      await saveTextFile(`Dokumentation_${resident.last_name}_${resident.first_name}.csv`, csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  document.querySelector('#btn-history-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/history.csv?resident_id=' + id);
+      await saveTextFile(`Aenderungshistorie_${resident.last_name}_${resident.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
     }
@@ -1242,6 +1422,26 @@ function vitalChart(title, series) {
     </svg>
     ${activeSeries.length > 1 ? `<div class="subtitle">${activeSeries.map((s) => esc(s.label)).join(' · ')}</div>` : ''}
   </div>`;
+}
+
+function vitalStatsTable(stats) {
+  const row = (labelText, stat) => [
+    labelText,
+    stat ? stat.count : '–',
+    stat ? Number(stat.avg).toFixed(1) : '–',
+    stat ? Number(stat.min).toFixed(1) : '–',
+    stat ? Number(stat.max).toFixed(1) : '–',
+  ];
+  return tableHTML(
+    ['Messgröße', 'Anzahl', 'Durchschnitt', 'Minimum', 'Maximum'],
+    [
+      row('Blutdruck systolisch', stats.systolic),
+      row('Blutdruck diastolisch', stats.diastolic),
+      row('Puls', stats.pulse),
+      row('Temperatur', stats.temperature),
+      row('Gewicht', stats.weight),
+    ],
+  );
 }
 
 function renderVitalCharts(vitals) {
@@ -1591,7 +1791,7 @@ const staffFields = [
 async function renderStaff() {
   const rows = await api('/api/staff');
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Personal</h2><div><button class="secondary" id="btn-staff-import">CSV-Import</button> <button class="primary" id="btn-add">+ Neuer Mitarbeiter</button></div></div>
+    <div class="page-header"><h2>Personal</h2><div><button class="secondary" id="btn-staff-export">CSV-Export</button> <button class="secondary" id="btn-staff-import">CSV-Import</button> <button class="primary" id="btn-add">+ Neuer Mitarbeiter</button></div></div>
     ${tableHTML(
       [
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
@@ -1604,6 +1804,14 @@ async function renderStaff() {
       ],
       rows,
     )}`;
+  document.querySelector('#btn-staff-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/staff.csv');
+      await saveTextFile('personal.csv', csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-staff-import').onclick = () => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -1746,7 +1954,7 @@ async function renderShifts() {
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-week">Wochenansicht</button> <button class="secondary" id="btn-copy-week">Vorlage Folgewoche</button> <button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
+    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-week">Wochenansicht</button> <button class="secondary" id="btn-copy-week">Vorlage Folgewoche</button> <button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="secondary" id="btn-shifts-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
     <div class="page-header">
       <button class="secondary" id="cal-prev">«</button>
       <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
@@ -1805,6 +2013,14 @@ async function renderShifts() {
       }
     };
   });
+  document.querySelector('#btn-shifts-export').onclick = async () => {
+    try {
+      const csv = await fetchText('/api/export/shifts.csv?from=' + from + '&to=' + to);
+      await saveTextFile('dienstplan.csv', csv);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   document.querySelector('#btn-week').onclick = renderShiftsWeek;
   document.querySelector('#btn-copy-week').onclick = () => {
     const date = new Date();
@@ -2810,10 +3026,59 @@ async function renderAudit() {
 
 /* ---------- Einstellungen ---------- */
 
+const BACKUP_RESTORE_GROUPS = [
+  { key: 'residents', label: 'Bewohner und zugehörige Daten', tables: ['residents', 'resident_history', 'beds', 'admission_checklist', 'discharge_checklist', 'resident_custom_fields', 'visitors', 'attachments'] },
+  { key: 'vital', label: 'Vitalwerte', tables: ['vital_signs'] },
+  { key: 'documentation', label: 'Dokumentation', tables: ['documentation_entries', 'documentation_templates'] },
+  { key: 'tasks', label: 'Aufgaben', tables: ['tasks'] },
+  { key: 'staff', label: 'Personal und Dienstplan', tables: ['staff', 'shifts', 'absences', 'assets'] },
+  { key: 'invoices', label: 'Rechnungen', tables: ['invoices', 'invoice_items'] },
+  { key: 'qm', label: 'Qualitätsmanagement', tables: ['qm_goals', 'qm_measures', 'qm_audits', 'qm_audit_items'] },
+  { key: 'system', label: 'Benutzer und Sonstiges', tables: ['users', 'notes', 'messages', 'activities', 'audit_log'] },
+];
+
+function showSelectiveRestoreModal(backupData) {
+  const modal = document.querySelector('#modal');
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h2>Ausgewählte Bereiche wiederherstellen</h2>
+      <p>Vorhandene Datensätze werden aktualisiert. Andere Daten bleiben erhalten.</p>
+      ${BACKUP_RESTORE_GROUPS.map(
+        (group) => `<label class="checkbox-label"><input type="checkbox" class="restore-group" value="${group.key}" /> ${esc(group.label)}</label>`,
+      ).join('')}
+      <div class="form-actions">
+        <button type="button" class="primary" id="restore-selected-confirm">Wiederherstellen</button>
+        <button type="button" class="secondary" id="modal-cancel">Abbrechen</button>
+      </div>
+    </div>`;
+  modal.classList.add('visible');
+  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  modal.querySelector('#restore-selected-confirm').onclick = async () => {
+    const tables = BACKUP_RESTORE_GROUPS.filter((group) =>
+      modal.querySelector(`.restore-group[value="${group.key}"]`).checked,
+    ).flatMap((group) => group.tables);
+    if (tables.length === 0) {
+      toast('Bitte mindestens einen Datenbereich auswählen.');
+      return;
+    }
+    try {
+      await api('/api/backup/restore-selected', { method: 'POST', body: { data: backupData, tables } });
+      modal.classList.remove('visible');
+      toast('Ausgewählte Bereiche wiederhergestellt.');
+      logout();
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+}
+
 async function renderSettings() {
   const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   const backups = isGF ? await api('/api/backup/list').catch(() => []) : [];
   const backupDir = isGF ? await api('/api/settings/backup-dir').catch(() => ({ backup_dir: '' })) : { backup_dir: '' };
+  const backupStatus = isGF
+    ? await api('/api/backup/status').catch(() => ({ auto_enabled: true, reminder: false, last_backup_at: null }))
+    : { auto_enabled: true, reminder: false, last_backup_at: null };
   const roleLabel = ROLE_LABELS[state.user?.role] || '';
   const showRole = roleLabel && roleLabel !== state.user?.name;
   document.querySelector('#content').innerHTML = `
@@ -2833,6 +3098,9 @@ async function renderSettings() {
     ${state.user?.role === 'GESCHAEFTSFUEHRUNG' ? `
     <hr />
     <h3>Datensicherung</h3>
+    <label class="checkbox-label"><input type="checkbox" id="auto-backup-toggle" ${backupStatus.auto_enabled ? 'checked' : ''} /> Automatisches Backup</label>
+    <p class="subtitle">Letztes Backup: ${backupStatus.last_backup_at ? esc(new Date(backupStatus.last_backup_at).toLocaleString('de-DE')) : 'noch keins'}</p>
+    ${backupStatus.reminder ? '<p class="error">Es wurde seit mehr als 2 Tagen kein Backup erstellt. Bitte erstelle jetzt ein Backup.</p>' : ''}
     <h3>Backup-Ordner</h3>
     <form id="backup-dir-form" style="max-width:520px">
       <label>Ordnerpfad<input name="backup_dir" type="text" value="${esc(backupDir.backup_dir)}" required /></label>
@@ -2843,6 +3111,7 @@ async function renderSettings() {
     <button class="secondary" id="btn-backup">Backup erstellen (JSON)</button>
     <div style="margin-top:0.8rem"><input type="file" id="backup-file" accept=".json" /></div>
     <button class="secondary" id="btn-restore" style="margin-top:0.5rem">Backup wiederherstellen</button>
+    <button class="secondary" id="btn-restore-selected" style="margin-top:0.5rem">Ausgewählte Bereiche wiederherstellen</button>
     <h3 style="margin-top:1rem">Automatisches Backup</h3>
     <p class="subtitle">Täglich automatisch erstellt. Es werden die letzten 5 Stände behalten.</p>
     ${tableHTML(
@@ -2900,6 +3169,20 @@ async function renderSettings() {
       }
       const result = await window.pflegerp.selectDirectory();
       if (!result.canceled) backupDirForm.backup_dir.value = result.filePath;
+    };
+  }
+
+  const autoBackupToggle = document.querySelector('#auto-backup-toggle');
+  if (autoBackupToggle) {
+    autoBackupToggle.onchange = async () => {
+      try {
+        await api('/api/settings/auto-backup', { method: 'PUT', body: { enabled: autoBackupToggle.checked } });
+        toast(autoBackupToggle.checked ? 'Automatisches Backup aktiviert.' : 'Automatisches Backup deaktiviert.');
+        navigate('settings');
+      } catch (error) {
+        toast(error.message);
+        navigate('settings');
+      }
     };
   }
 
@@ -2974,6 +3257,23 @@ async function renderSettings() {
       }
     };
   }
+  const restoreSelectedBtn = document.querySelector('#btn-restore-selected');
+  if (restoreSelectedBtn) {
+    restoreSelectedBtn.onclick = async () => {
+      const fileInput = document.querySelector('#backup-file');
+      const file = fileInput.files?.[0];
+      if (!file) {
+        toast('Bitte zuerst eine Backup-Datei auswählen.');
+        return;
+      }
+      try {
+        const backup = JSON.parse(await file.text());
+        showSelectiveRestoreModal(backup.data || backup);
+      } catch {
+        toast('Die Backup-Datei ist ungültig.');
+      }
+    };
+  }
 }
 
 /* ---------- Globale Suche ---------- */
@@ -3006,6 +3306,16 @@ function renderSearchResults(results, query) {
     results.documentation.length
       ? `<strong>Dokumentation</strong>${results.documentation
           .map((row) => button('documentation', row.id, row.title, row.resident_id))
+          .join('')}`
+      : '',
+    results.invoices?.length
+      ? `<strong>Rechnungen</strong>${results.invoices
+          .map((row) => button('invoice', row.id, `${row.invoice_number} (${label(STATUS_LABELS, row.status)})`))
+          .join('')}`
+      : '',
+    results.attachments?.length
+      ? `<strong>Anhänge</strong>${results.attachments
+          .map((row) => button('attachment', row.id, row.file_name, row.resident_id))
           .join('')}`
       : '',
   ].filter(Boolean);
@@ -3049,6 +3359,10 @@ searchResults.onclick = (event) => {
     showResidentDetail(Number(button.dataset.id));
   } else if (button.dataset.type === 'documentation') {
     showResidentDetail(Number(button.dataset.resident));
+  } else if (button.dataset.type === 'invoice') {
+    navigate('invoices');
+  } else if (button.dataset.type === 'attachment') {
+    navigate('attachments');
   } else {
     navigate(button.dataset.type);
   }
@@ -3059,6 +3373,8 @@ document.addEventListener('click', (event) => {
 });
 
 /* ---------- Start ---------- */
+
+registerBackupPromptListener();
 
 if (state.token && state.user) {
   showApp();

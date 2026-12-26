@@ -144,6 +144,35 @@ const SHIFT_TYPE_LABELS: Record<string, string> = {
   NACHT: 'Nachtschicht',
 };
 
+function shiftInterval(shiftDate: unknown, startTime: unknown, endTime: unknown) {
+  const date = dayString(shiftDate);
+  const start = new Date(`${date}T${String(startTime).slice(0, 5)}:00Z`);
+  let end = new Date(`${date}T${String(endTime).slice(0, 5)}:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    throw new HttpError(400, 'Ungültige Schichtzeit.');
+  }
+  if (end <= start) end = new Date(end.getTime() + 86400000);
+  return { start, end };
+}
+
+async function assertNoOverlappingShift(
+  staffId: number,
+  shiftDate: unknown,
+  startTime: unknown,
+  endTime: unknown,
+  excludeId?: number,
+): Promise<void> {
+  const rows = await query<Record<string, any>>('SELECT * FROM shifts WHERE staff_id = $1', [staffId]);
+  const next = shiftInterval(shiftDate, startTime, endTime);
+  for (const row of rows) {
+    if (excludeId && Number(row.id) === excludeId) continue;
+    const current = shiftInterval(row.shift_date, row.start_time, row.end_time);
+    if (next.start < current.end && current.start < next.end) {
+      throw new HttpError(409, 'Es gibt bereits eine überschneidende Schicht für diese Person.');
+    }
+  }
+}
+
 function addDays(value: Date | string, days: number): string {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -170,6 +199,17 @@ staffRouter.post(
         [shift.staff_id, targetDate, shift.start_time, shift.end_time],
       );
       if (existing) continue;
+      try {
+        await assertNoOverlappingShift(
+          Number(shift.staff_id),
+          targetDate,
+          shift.start_time,
+          shift.end_time,
+        );
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 409) continue;
+        throw error;
+      }
       await query(
         `INSERT INTO shifts (staff_id, shift_date, start_time, end_time, shift_type, note)
          VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -292,6 +332,12 @@ staffRouter.post(
   asyncHandler(async (req, res) => {
     required(req.body, ['staff_id', 'shift_date', 'start_time', 'end_time']);
     const data = pick(req.body, SHIFT_FIELDS);
+    await assertNoOverlappingShift(
+      Number(data.staff_id),
+      data.shift_date,
+      data.start_time,
+      data.end_time,
+    );
     const keys = Object.keys(data);
     const rows = await query(
       `INSERT INTO shifts (${keys.join(', ')})
@@ -307,7 +353,17 @@ staffRouter.put(
   '/shifts/:id',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const updated = await updateRow('shifts', id, pick(req.body, SHIFT_FIELDS));
+    const existing = await queryOne<Record<string, any>>('SELECT * FROM shifts WHERE id = $1', [id]);
+    if (!existing) throw new HttpError(404, 'Schicht nicht gefunden.');
+    const data = pick(req.body, SHIFT_FIELDS);
+    await assertNoOverlappingShift(
+      Number(data.staff_id ?? existing.staff_id),
+      data.shift_date ?? existing.shift_date,
+      data.start_time ?? existing.start_time,
+      data.end_time ?? existing.end_time,
+      id,
+    );
+    const updated = await updateRow('shifts', id, data);
     if (!updated) throw new HttpError(404, 'Schicht nicht gefunden.');
     res.json(await queryOne('SELECT * FROM shifts WHERE id = $1', [id]));
   }),
