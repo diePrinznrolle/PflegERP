@@ -52,6 +52,11 @@ auf deinem eigenen Gerät:
 Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
 downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
 
+**Neu in Version 2.1:** Papierkorb für Bewohner für 30 Tage, Backup-Erinnerung und Schalter für
+automatisches Backup, CSV-Exporte für Personal, Dienstplan, Vitalwerte, Dokumentation und
+Änderungshistorie, Vitalwerte-Statistik, Notfallkarte als PDF, erweiterte globale Suche sowie
+Warnungen bei doppelten Bettenzuordnungen und überschneidenden Schichten.
+
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
 **Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.1.zip`) wird im Abschnitt
