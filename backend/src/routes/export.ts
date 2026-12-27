@@ -61,7 +61,7 @@ exportRouter.get(
     const params: unknown[] = [];
     if (req.query.from) {
       params.push(String(req.query.from));
-      conditions.push(`s.shift_date >= $${params.length}`);
+      conditions.push(`COALESCE(s.end_date, s.shift_date) >= $${params.length}`);
     }
     if (req.query.to) {
       params.push(String(req.query.to));
@@ -70,6 +70,7 @@ exportRouter.get(
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = await query(
       `SELECT TO_CHAR(s.shift_date, 'DD.MM.YYYY') AS datum,
+              TO_CHAR(COALESCE(s.end_date, s.shift_date), 'DD.MM.YYYY') AS bis_datum,
               p.last_name || ', ' || p.first_name AS mitarbeiter,
               TO_CHAR(s.start_time, 'HH24:MI') AS von,
               TO_CHAR(s.end_time, 'HH24:MI') AS bis,
@@ -85,10 +86,11 @@ exportRouter.get(
         schicht: labels[String(row.shift_type)] || row.shift_type,
       })),
       [
-        { key: 'datum', label: 'Datum' },
+        { key: 'datum', label: 'Von Datum' },
+        { key: 'bis_datum', label: 'Bis Datum' },
         { key: 'mitarbeiter', label: 'Mitarbeiter/in' },
-        { key: 'von', label: 'Von' },
-        { key: 'bis', label: 'Bis' },
+        { key: 'von', label: 'Von Uhrzeit' },
+        { key: 'bis', label: 'Bis Uhrzeit' },
         { key: 'schicht', label: 'Schicht' },
         { key: 'note', label: 'Notiz' },
       ],

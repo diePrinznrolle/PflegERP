@@ -52,10 +52,11 @@ auf deinem eigenen Gerät:
 Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
 downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
 
-**Neu in Version 2.2:** Aufgabenprioritäten, Rechteverwaltung, automatische Rechnungsnummern,
-Rechnungs-PDF, direkte Umschaltung bezahlt/unbezahlt, Steuersatz-Auswahl, Von/Bis-Uhrzeiten im
-Dienstplan, bessere Kalender-Symbole sowie UTF-8-CSV-Exporte für Excel. Raumplan und Essensplan
-für den ambulanten Pflegedienst wurden entfernt.
+**Neu in Version 2.2:** Aufgabenprioritäten, Sortierung und direkte Prioritätsänderung, Rechteverwaltung,
+automatische Rechnungsnummern, Rechnungs-PDF, direkte Umschaltung bezahlt/unbezahlt, Steuersatz-Dropdown
+mit eigenen Sätzen, Von-/Bis-Datum und -Uhrzeit im Dienstplan, Anhänge umbenennen und Vorschau,
+besser lesbare Berichte, korrigierte Kalender-Symbole und Dialog-Overlay sowie UTF-8-CSV-Exporte für Excel.
+Raumplan und Essensplan für den ambulanten Pflegedienst wurden entfernt.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 

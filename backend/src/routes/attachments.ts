@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import { requireAuth } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
@@ -6,6 +6,36 @@ import { asyncHandler, HttpError, required } from '../http';
 export const attachmentsRouter = Router();
 
 attachmentsRouter.use(requireAuth);
+
+const CONTENT_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  txt: 'text/plain',
+};
+
+function contentTypeFor(file: { file_name: string; file_type: string | null }): string {
+  const explicit = String(file.file_type || '').split(';')[0].trim().toLowerCase();
+  if (explicit && explicit !== 'application/octet-stream') return explicit;
+  const extension = file.file_name.split('.').pop()?.toLowerCase() || '';
+  return CONTENT_TYPES[extension] || explicit || 'application/octet-stream';
+}
+
+async function sendAttachment(req: Request, res: Response, disposition: 'inline' | 'attachment'): Promise<void> {
+  const file = await queryOne<{ file_name: string; file_type: string | null; file_data: Buffer }>(
+    'SELECT file_name, file_type, file_data FROM attachments WHERE id = $1',
+    [Number(req.params.id)],
+  );
+  if (!file) throw new HttpError(404, 'Datei nicht gefunden.');
+  const contentType = contentTypeFor(file).replace(/[\r\n]/g, '');
+  const fileName = file.file_name.replace(/[\r\n"\\]/g, '_');
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `${disposition}; filename="${fileName}"`);
+  res.send(file.file_data);
+}
 
 attachmentsRouter.get(
   '/',
@@ -52,19 +82,34 @@ attachmentsRouter.post(
   }),
 );
 
+attachmentsRouter.put(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const fileName = String(req.body.file_name ?? '').trim();
+    if (!fileName) throw new HttpError(400, 'Dateiname ist erforderlich.');
+    if (fileName.includes('/') || fileName.includes('\\')) {
+      throw new HttpError(400, 'Der Dateiname darf keine Ordner enthalten.');
+    }
+    const rows = await query(
+      'UPDATE attachments SET file_name = $1 WHERE id = $2 RETURNING id, file_name',
+      [fileName, Number(req.params.id)],
+    );
+    if (rows.length === 0) throw new HttpError(404, 'Datei nicht gefunden.');
+    res.json(rows[0]);
+  }),
+);
+
+attachmentsRouter.get(
+  '/:id/preview',
+  asyncHandler(async (req, res) => {
+    await sendAttachment(req, res, 'inline');
+  }),
+);
+
 attachmentsRouter.get(
   '/:id/download',
   asyncHandler(async (req, res) => {
-    const file = await queryOne<{ file_name: string; file_type: string; file_data: Buffer }>(
-      'SELECT file_name, file_type, file_data FROM attachments WHERE id = $1',
-      [Number(req.params.id)],
-    );
-    if (!file) throw new HttpError(404, 'Datei nicht gefunden.');
-    const contentType = String(file.file_type || 'application/octet-stream').replace(/[\r\n]/g, '');
-    const fileName = file.file_name.replace(/[\r\n"\\]/g, '_');
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-    res.send(file.file_data);
+    await sendAttachment(req, res, 'attachment');
   }),
 );
 

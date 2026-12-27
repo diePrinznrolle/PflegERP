@@ -120,6 +120,38 @@ function toast(message) {
   setTimeout(() => el.classList.remove('visible'), 3000);
 }
 
+function closeModal() {
+  document.querySelector('#modal')?.classList.remove('visible');
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const modal = document.querySelector('#modal');
+  if (modal?.classList.contains('visible')) modal.querySelector('#modal-cancel')?.click();
+});
+
+document.querySelector('#modal').addEventListener('click', (event) => {
+  if (event.target.id === 'modal') event.target.querySelector('#modal-cancel')?.click();
+});
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('.field-picker');
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const input = button.parentElement.querySelector('input');
+  if (!input) return;
+  try {
+    if (typeof input.showPicker === 'function') input.showPicker();
+    else {
+      input.focus();
+      input.click();
+    }
+  } catch {
+    input.focus();
+  }
+});
+
 async function api(path, options = {}) {
   const res = await fetch(state.serverUrl + path, {
     method: options.method || 'GET',
@@ -271,6 +303,18 @@ function fieldHTML(field, value) {
   if (field.type === 'textarea') {
     return `<label>${esc(field.label)}<textarea name="${field.name}" ${required}>${esc(value ?? '')}</textarea></label>`;
   }
+  if (field.type === 'tax_rate') {
+    const rates = field.rates || ['0', '7', '19'];
+    const current = value === null || value === undefined || value === '' ? '' : String(value);
+    const normalized = current !== '' && Number.isFinite(Number(current)) ? String(Number(current)) : current;
+    const isCustom = normalized !== '' && !rates.includes(normalized);
+    const options = [
+      `<option value="" ${current === '' ? 'selected' : ''}>– wählen –</option>`,
+      ...rates.map((rate) => `<option value="${esc(rate)}" ${normalized === rate ? 'selected' : ''}>${esc(rate)} %</option>`),
+      `<option value="custom" ${isCustom ? 'selected' : ''}>Eigener Steuersatz</option>`,
+    ].join('');
+    return `<label>${esc(field.label)}<span class="tax-rate-control"><select name="${field.name}" data-tax-rate-select ${required}>${options}</select><input type="number" step="any" name="${field.name}_custom" data-tax-rate-custom value="${esc(isCustom ? normalized : '')}" placeholder="Eigener Satz" aria-label="Eigener Steuersatz" /></span></label>`;
+  }
   let val = value ?? '';
   if (field.type === 'date') val = dateInput(value);
   if (field.type === 'time') val = String(val).slice(0, 5);
@@ -280,7 +324,28 @@ function fieldHTML(field, value) {
   const datalist = field.datalist
     ? `<datalist id="${esc(field.list)}">${field.datalist.map((option) => `<option value="${esc(option)}"></option>`).join('')}</datalist>`
     : '';
-  return `<label>${esc(field.label)}<input type="${field.type || 'text'}" name="${field.name}" value="${esc(val)}" ${required} ${step} ${readonly} ${list} />${datalist}</label>`;
+  const input = `<input type="${field.type || 'text'}" name="${field.name}" value="${esc(val)}" ${required} ${step} ${readonly} ${list} />`;
+  if (field.type === 'date' || field.type === 'time') {
+    const pickerLabel = field.type === 'date' ? 'Kalender öffnen' : 'Uhrzeit öffnen';
+    const icon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 2v3M17 2v3M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>';
+    return `<label>${esc(field.label)}<span class="field-with-picker">${input}<button type="button" class="field-picker" aria-label="${pickerLabel}" title="${pickerLabel}">${icon}</button></span>${datalist}</label>`;
+  }
+  return `<label>${esc(field.label)}${input}${datalist}</label>`;
+}
+
+function mountTaxRateControls(form) {
+  form.querySelectorAll('[data-tax-rate-select]').forEach((select) => {
+    const custom = select.parentElement.querySelector('[data-tax-rate-custom]');
+    if (!custom) return;
+    const update = () => {
+      const active = select.value === 'custom';
+      custom.readOnly = !active;
+      custom.required = active;
+      if (!active) custom.value = '';
+    };
+    select.addEventListener('change', update);
+    update();
+  });
 }
 
 async function formModal(title, fieldsOrLoader, initial, onSubmit, options = {}) {
@@ -302,14 +367,22 @@ async function formModal(title, fieldsOrLoader, initial, onSubmit, options = {})
     </div>`;
   modal.classList.add('visible');
   const form = modal.querySelector('#modal-form');
-  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  modal.querySelector('#modal-cancel').onclick = () => closeModal();
   if (options.onMount) options.onMount(form);
+  mountTaxRateControls(form);
   form.onsubmit = async (event) => {
     event.preventDefault();
     const data = {};
     for (const field of fields) {
       const input = form.querySelector(`[name="${field.name}"]`);
       if (!input) continue;
+      if (field.type === 'tax_rate') {
+        const select = form.querySelector(`[name="${field.name}"]`);
+        const custom = form.querySelector(`[name="${field.name}_custom"]`);
+        const raw = select.value === 'custom' ? custom.value : select.value;
+        data[field.name] = raw === '' ? null : Number(raw);
+        continue;
+      }
       if (field.type === 'checkbox') {
         data[field.name] = input.checked;
       } else if (field.type === 'number') {
@@ -320,7 +393,7 @@ async function formModal(title, fieldsOrLoader, initial, onSubmit, options = {})
     }
     try {
       await onSubmit(data, form);
-      modal.classList.remove('visible');
+      closeModal();
     } catch (error) {
       modal.querySelector('#modal-error').textContent = error.message;
     }
@@ -471,11 +544,11 @@ function showBackupPrompt() {
     </div>`;
   modal.classList.add('visible');
   modal.querySelector('#backup-cancel').onclick = () => {
-    modal.classList.remove('visible');
+    closeModal();
     window.pflegerp.backupPromptResult('cancel');
   };
   modal.querySelector('#backup-skip').onclick = () => {
-    modal.classList.remove('visible');
+    closeModal();
     window.pflegerp.backupPromptResult('continue');
   };
   modal.querySelector('#backup-now').onclick = async () => {
@@ -487,7 +560,7 @@ function showBackupPrompt() {
         toast('Backup wurde nicht gespeichert.');
         return;
       }
-      modal.classList.remove('visible');
+      closeModal();
       toast('Backup gespeichert.');
       await window.pflegerp.backupPromptResult('continue');
     } catch (error) {
@@ -560,6 +633,7 @@ function openUpdateUrl(url) {
 /* ---------- Login / Shell ---------- */
 
 function showLogin() {
+  closeModal();
   document.querySelector('#app-view').classList.add('hidden');
   const loginView = document.querySelector('#login-view');
   loginView.classList.remove('hidden');
@@ -649,12 +723,17 @@ const APP_CHANGELOG = [
   'CSV-Exporte als UTF-8 mit BOM für Excel',
   'Externe Bewohner- und Angehörigen-Zugänge entfernt',
   'Finanzkennzahlen im Dashboard nur für die Geschäftsführung',
+  'Aufgaben sortieren und Priorität direkt ändern',
+  'Anhänge umbenennen und Vorschau korrigiert',
+  'Schichten mit Von-/Bis-Datum',
+  'Berichte, Steuersatz-Dropdown und Dialog-Overlay korrigiert',
 ];
 
 function showWhatsNewIfNeeded() {
   if (localStorage.getItem('pflegerp.seenVersion') === APP_VERSION) return;
-  localStorage.setItem('pflegerp.seenVersion', APP_VERSION);
   const modal = document.querySelector('#modal');
+  if (modal.classList.contains('visible')) return;
+  localStorage.setItem('pflegerp.seenVersion', APP_VERSION);
   modal.innerHTML = `
     <div class="modal-box">
       <h2>Was ist neu in PflegERP ${esc(APP_VERSION)}?</h2>
@@ -662,7 +741,7 @@ function showWhatsNewIfNeeded() {
       <div class="form-actions"><button type="button" class="primary" id="modal-cancel">Verstanden</button></div>
     </div>`;
   modal.classList.add('visible');
-  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  modal.querySelector('#modal-cancel').onclick = () => closeModal();
 }
 
 async function maybeConfigureBackupDir() {
@@ -694,7 +773,7 @@ async function maybeConfigureBackupDir() {
   };
   modal.querySelector('#backup-dir-later').onclick = () => {
     localStorage.setItem('pflegerp.backupDirConfigured', 'true');
-    modal.classList.remove('visible');
+    closeModal();
   };
   modal.querySelector('#backup-dir-save').onclick = async () => {
     const dir = input.value.trim();
@@ -705,7 +784,7 @@ async function maybeConfigureBackupDir() {
     try {
       await api('/api/settings/backup-dir', { method: 'PUT', body: { backup_dir: dir } });
       localStorage.setItem('pflegerp.backupDirConfigured', 'true');
-      modal.classList.remove('visible');
+      closeModal();
       toast('Backup-Speicherort gespeichert.');
     } catch (error) {
       toast(error.message);
@@ -734,11 +813,12 @@ async function showApp() {
   renderNav();
   navigate('dashboard');
   checkForUpdates();
-  maybeConfigureBackupDir();
-  showWhatsNewIfNeeded();
+  await maybeConfigureBackupDir().catch(() => {});
+  if (!document.querySelector('#modal').classList.contains('visible')) showWhatsNewIfNeeded();
 }
 
 function logout() {
+  closeModal();
   if (state.token) {
     api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   }
@@ -878,6 +958,7 @@ function renderNav() {
 }
 
 async function navigate(view) {
+  closeModal();
   const requested = MODULES.find((m) => m.id === view);
   const mod = requested && isModuleVisible(requested) ? requested : MODULES.find((m) => isModuleVisible(m));
   if (!mod) {
@@ -1177,13 +1258,13 @@ function showImportPreview(csv, preview, kind = 'residents') {
       </div>
     </div>`;
   modal.classList.add('visible');
-  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  modal.querySelector('#modal-cancel').onclick = () => closeModal();
   const confirmBtn = modal.querySelector('#import-confirm');
   if (confirmBtn) {
     confirmBtn.onclick = async () => {
       try {
         const result = await api(`/api/import/${kind}/confirm`, { method: 'POST', body: { csv } });
-        modal.classList.remove('visible');
+        closeModal();
         toast(`${result.imported} Einträge importiert.${result.errors.length ? ` ${result.errors.length} Hinweis(se).` : ''}`);
         navigate(kind === 'staff' ? 'staff' : 'residents');
       } catch (error) {
@@ -1833,7 +1914,8 @@ async function shiftFields() {
       required: true,
       options: staff.map((s) => ({ value: s.id, label: `${s.last_name}, ${s.first_name}` })),
     },
-    { name: 'shift_date', label: 'Datum', type: 'date', required: true },
+    { name: 'shift_date', label: 'Von (Datum)', type: 'date', required: true },
+    { name: 'end_date', label: 'Bis (Datum)', type: 'date', required: true },
     { name: 'start_time', label: 'Von (Uhrzeit)', type: 'time', required: true },
     { name: 'end_time', label: 'Bis (Uhrzeit)', type: 'time', required: true },
     {
@@ -1850,6 +1932,12 @@ let shiftsMonth = new Date().toISOString().slice(0, 7);
 
 function shiftPad(n) {
   return String(n).padStart(2, '0');
+}
+
+function shiftCoversDate(shift, date) {
+  const start = String(shift.shift_date).slice(0, 10);
+  const end = String(shift.end_date || shift.shift_date).slice(0, 10);
+  return start <= date && end >= date;
 }
 
 async function renderShifts() {
@@ -1870,8 +1958,9 @@ async function renderShifts() {
     });
   }
   const isAbsent = (shift) => {
-    const date = String(shift.shift_date).slice(0, 10);
-    return (absenceByStaff[shift.staff_id] || []).some((a) => a.start <= date && a.end >= date);
+    const start = String(shift.shift_date).slice(0, 10);
+    const end = String(shift.end_date || shift.shift_date).slice(0, 10);
+    return (absenceByStaff[shift.staff_id] || []).some((a) => a.start <= end && a.end >= start);
   };
   const startWeekday = (firstDay.getDay() + 6) % 7;
   const daysInMonth = lastDay.getDate();
@@ -1879,7 +1968,7 @@ async function renderShifts() {
   for (let i = 0; i < startWeekday; i += 1) calendarCells += '<div></div>';
   for (let day = 1; day <= daysInMonth; day += 1) {
     const dateStr = `${year}-${shiftPad(month)}-${shiftPad(day)}`;
-    const dayShifts = rows.filter((s) => String(s.shift_date).slice(0, 10) === dateStr);
+    const dayShifts = rows.filter((s) => shiftCoversDate(s, dateStr));
     calendarCells += `<div class="cal-day"><div class="cal-num">${day}</div>${dayShifts
       .map((s) => `<div class="cal-shift">${esc(s.staff_last_name)} ${esc(String(s.start_time).slice(0, 5))}${isAbsent(s) ? ' <span class="absence-conflict">!</span>' : ''}</div>`)
       .join('')}</div>`;
@@ -1897,10 +1986,11 @@ async function renderShifts() {
     </div>
     ${tableHTML(
       [
-        { label: 'Datum', render: (r) => formatDate(r.shift_date) },
+        { label: 'Von Datum', render: (r) => formatDate(r.shift_date) },
+        { label: 'Bis Datum', render: (r) => formatDate(r.end_date || r.shift_date) },
         { label: 'Mitarbeiter/in', render: (r) => esc(`${r.staff_last_name}, ${r.staff_first_name}`) + (isAbsent(r) ? ' <span class="badge cancel">Abwesend</span>' : '') },
-        { label: 'Von', render: (r) => esc(String(r.start_time).slice(0, 5)) },
-        { label: 'Bis', render: (r) => esc(String(r.end_time).slice(0, 5)) },
+        { label: 'Von Uhrzeit', render: (r) => esc(String(r.start_time).slice(0, 5)) },
+        { label: 'Bis Uhrzeit', render: (r) => esc(String(r.end_time).slice(0, 5)) },
         { label: 'Schicht', render: (r) => esc(label(SHIFT_LABELS, r.shift_type)) },
         { label: 'Notiz', render: (r) => esc(r.note || '–') },
         { label: '', className: 'actions', render: (r) => actionsHTML(r.id, { remove: true }) },
@@ -1938,7 +2028,7 @@ async function renderShifts() {
             <div class="form-actions"><button type="button" class="secondary" id="modal-cancel">Schließen</button></div>
           </div>`;
         modal.classList.add('visible');
-        modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+        modal.querySelector('#modal-cancel').onclick = () => closeModal();
       } catch (error) {
         toast(error.message);
       }
@@ -1985,14 +2075,14 @@ async function renderShifts() {
     }
   };
   document.querySelector('#btn-add').onclick = () =>
-    formModal('Neue Schicht', shiftFields, { shift_date: today(), shift_type: 'FRUEH' }, async (data) => {
+    formModal('Neue Schicht', shiftFields, { shift_date: today(), end_date: today(), shift_type: 'FRUEH' }, async (data) => {
       await api('/api/shifts', { method: 'POST', body: data });
       toast('Schicht angelegt.');
       navigate('shifts');
     });
   bindActions(rows, {
     onEdit: (row) =>
-      formModal('Schicht bearbeiten', shiftFields, row, async (data) => {
+      formModal('Schicht bearbeiten', shiftFields, { ...row, end_date: row.end_date || row.shift_date }, async (data) => {
         await api(`/api/shifts/${row.id}`, { method: 'PUT', body: data });
         toast('Änderungen gespeichert.');
         navigate('shifts');
@@ -2036,7 +2126,7 @@ async function renderShiftsWeek() {
       ${days.map((day) => `<div class="cal-head">${esc(day.label)}</div>`).join('')}
       ${days
         .map((day) => {
-          const dayShifts = rows.filter((shift) => String(shift.shift_date).slice(0, 10) === day.date);
+          const dayShifts = rows.filter((shift) => shiftCoversDate(shift, day.date));
           return `<div class="cal-day"><div class="cal-num">${esc(day.label)}</div>${dayShifts
             .map((shift) => `<div class="cal-shift">${esc(shift.staff_last_name)} ${esc(String(shift.start_time).slice(0, 5))}–${esc(String(shift.end_time).slice(0, 5))}</div>`)
             .join('')}</div>`;
@@ -2184,6 +2274,17 @@ async function renderTemplates() {
 
 /* ---------- Erinnerungen & Aufgaben ---------- */
 
+let taskSortField = 'due_date';
+let taskSortDirection = 'asc';
+
+function taskPriorityRank(priority) {
+  return { NIEDRIG: 1, NORMAL: 2, HOCH: 3, DRINGEND: 4 }[priority] || 0;
+}
+
+function taskRepeatRank(repeat) {
+  return { DAILY: 1, WEEKLY: 2, MONTHLY: 3, YEARLY: 4 }[repeat] || 0;
+}
+
 async function renderTasks() {
   const [rows, residents, users] = await Promise.all([api('/api/tasks'), api('/api/residents'), api('/api/users')]);
   const fields = [
@@ -2234,15 +2335,47 @@ async function renderTasks() {
       options: ['OFFEN', 'ERLEDIGT'].map((v) => ({ value: v, label: label(STATUS_LABELS, v) })),
     },
   ];
+  const sortedRows = [...rows].sort((a, b) => {
+    let result = 0;
+    if (taskSortField === 'title') result = String(a.title).localeCompare(String(b.title), 'de', { sensitivity: 'base' });
+    if (taskSortField === 'priority') result = taskPriorityRank(a.priority) - taskPriorityRank(b.priority);
+    if (taskSortField === 'status') result = String(a.status).localeCompare(String(b.status));
+    if (taskSortField === 'repeat_interval') result = taskRepeatRank(a.repeat_interval) - taskRepeatRank(b.repeat_interval);
+    if (taskSortField === 'due_date') result = String(a.due_date || '').localeCompare(String(b.due_date || ''));
+    if (result === 0) result = String(a.title).localeCompare(String(b.title), 'de');
+    return taskSortDirection === 'asc' ? result : -result;
+  });
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Erinnerungen &amp; Aufgaben</h2><button class="primary" id="btn-add">+ Neue Aufgabe</button></div>
+    <div class="task-sort-controls">
+      <label>Sortieren nach
+        <select id="task-sort-field">
+          <option value="title" ${taskSortField === 'title' ? 'selected' : ''}>Titel</option>
+          <option value="priority" ${taskSortField === 'priority' ? 'selected' : ''}>Priorität</option>
+          <option value="status" ${taskSortField === 'status' ? 'selected' : ''}>Status</option>
+          <option value="repeat_interval" ${taskSortField === 'repeat_interval' ? 'selected' : ''}>Wiederholung</option>
+          <option value="due_date" ${taskSortField === 'due_date' ? 'selected' : ''}>Fälligkeitsdatum</option>
+        </select>
+      </label>
+      <label>Richtung
+        <select id="task-sort-direction">
+          <option value="asc" ${taskSortDirection === 'asc' ? 'selected' : ''}>Aufsteigend</option>
+          <option value="desc" ${taskSortDirection === 'desc' ? 'selected' : ''}>Absteigend</option>
+        </select>
+      </label>
+    </div>
     ${tableHTML(
       [
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Zugewiesen an', render: (r) => esc(r.assignee_name || '–') },
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
-        { label: 'Priorität', render: (r) => `<span class="badge ${PRIORITY_CLASSES[r.priority] || ''}">${esc(label(PRIORITY_LABELS, r.priority))}</span>` },
+        {
+          label: 'Priorität',
+          render: (r) => `<select class="task-priority-select" data-id="${r.id}" aria-label="Priorität für ${esc(r.title)}">${Object.entries(PRIORITY_LABELS)
+            .map(([value, text]) => `<option value="${value}" ${r.priority === value ? 'selected' : ''}>${esc(text)}</option>`)
+            .join('')}</select>`,
+        },
         { label: 'Wiederholung', render: (r) => esc(label(REPEAT_LABELS, r.repeat_interval)) },
         { label: 'Status', render: (r) => `<span class="badge ${r.status === 'ERLEDIGT' ? 'done' : 'open'}">${esc(label(STATUS_LABELS, r.status))}</span>` },
         {
@@ -2255,7 +2388,7 @@ async function renderTasks() {
             }),
         },
       ],
-      rows,
+      sortedRows,
       'Keine Aufgaben vorhanden.',
     )}`;
   document.querySelector('#btn-add').onclick = () =>
@@ -2264,7 +2397,26 @@ async function renderTasks() {
       toast('Aufgabe angelegt.');
       navigate('tasks');
     });
-  bindActions(rows, {
+  document.querySelector('#task-sort-field').onchange = (event) => {
+    taskSortField = event.target.value;
+    renderTasks();
+  };
+  document.querySelector('#task-sort-direction').onchange = (event) => {
+    taskSortDirection = event.target.value;
+    renderTasks();
+  };
+  document.querySelectorAll('.task-priority-select').forEach((select) => {
+    select.onchange = async () => {
+      try {
+        await api(`/api/tasks/${select.dataset.id}`, { method: 'PUT', body: { priority: select.value } });
+        toast('Priorität geändert.');
+        navigate('tasks');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
+  bindActions(sortedRows, {
     onEdit: (row) =>
       formModal('Aufgabe bearbeiten', fields, row, async (data) => {
         await api(`/api/tasks/${row.id}`, { method: 'PUT', body: data });
@@ -2428,9 +2580,21 @@ async function renderAttachments() {
       { extraHtml: '<label>Datei<input type="file" id="upload-file" required /></label>' },
     );
   bindActions(files, {
+    onEdit: (row) =>
+      formModal(
+        'Datei umbenennen',
+        [{ name: 'file_name', label: 'Dateiname', required: true }],
+        row,
+        async (data) => {
+          await api(`/api/attachments/${row.id}`, { method: 'PUT', body: { file_name: data.file_name } });
+          toast('Datei umbenannt.');
+          navigate('attachments');
+        },
+      ),
     onDelete: (row) => api(`/api/attachments/${row.id}`, { method: 'DELETE' }),
     onExtra: async (row, btn) => {
-      const res = await fetch(state.serverUrl + `/api/attachments/${row.id}/download`, {
+      const action = btn.dataset.action === 'preview' ? 'preview' : 'download';
+      const res = await fetch(state.serverUrl + `/api/attachments/${row.id}/${action}`, {
         headers: { Authorization: 'Bearer ' + state.token },
       });
       if (!res.ok) {
@@ -2438,19 +2602,28 @@ async function renderAttachments() {
         return;
       }
       if (btn.dataset.action === 'preview') {
-        const url = URL.createObjectURL(await res.blob());
+        const blob = await res.blob();
+        const fileName = row.file_name.toLowerCase();
+        const isImage = row.file_type?.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/.test(fileName);
+        const isPdf = row.file_type === 'application/pdf' || fileName.endsWith('.pdf');
+        const isText = row.file_type?.startsWith('text/') || /\.(txt|csv|md|json)$/.test(fileName);
+        const textPreview = isText ? await blob.text() : '';
+        const previewType = isPdf
+          ? 'application/pdf'
+          : isImage
+            ? `image/${fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') ? 'jpeg' : fileName.split('.').pop()}`
+            : blob.type;
+        const url = URL.createObjectURL(blob.type === previewType ? blob : new Blob([blob], { type: previewType }));
         const modal = document.querySelector('#modal');
-        const isImage = row.file_type?.startsWith('image/');
-        const isPdf = row.file_type === 'application/pdf';
         modal.innerHTML = `
           <div class="modal-box">
             <h2>${esc(row.file_name)}</h2>
-            ${isImage ? `<img src="${url}" alt="${esc(row.file_name)}" style="max-width:100%" />` : isPdf ? `<iframe src="${url}" style="width:100%;height:60vh"></iframe>` : '<p>Vorschau für diesen Dateityp nicht möglich.</p>'}
+            ${isImage ? `<img src="${url}" alt="${esc(row.file_name)}" style="max-width:100%" />` : isPdf ? `<iframe src="${url}" style="width:100%;height:60vh"></iframe>` : isText ? `<pre class="attachment-text-preview">${esc(textPreview)}</pre>` : '<p>Vorschau für diesen Dateityp nicht möglich.</p>'}
             <div class="form-actions"><button type="button" class="secondary" id="modal-cancel">Schließen</button></div>
           </div>`;
         modal.classList.add('visible');
         modal.querySelector('#modal-cancel').onclick = () => {
-          modal.classList.remove('visible');
+          closeModal();
           URL.revokeObjectURL(url);
         };
         return;
@@ -2479,10 +2652,9 @@ async function invoiceFields() {
     { name: 'due_date', label: 'Fälligkeitsdatum', type: 'date', required: true },
     {
       name: 'tax_rate',
-      label: 'Steuersatz (%) – auswählen oder selbst eintippen',
-      type: 'number',
-      list: 'tax-rate-options',
-      datalist: ['0', '7', '19'],
+      label: 'Steuersatz (%)',
+      type: 'tax_rate',
+      rates: ['0', '7', '19'],
     },
     {
       name: 'status',
@@ -2615,14 +2787,14 @@ async function renderInvoices() {
 function barChart(title, rows, getLabel, getValue) {
   if (!rows.length) return `<div class="chart-box"><div class="chart-title">${esc(title)}</div><p class="subtitle">Keine Daten.</p></div>`;
   const max = Math.max(1, ...rows.map((row) => Number(getValue(row)) || 0));
-  const rowHeight = 30;
+  const rowHeight = 32;
   const height = rows.length * rowHeight + 10;
   const bars = rows
     .map((row, index) => {
       const value = Number(getValue(row)) || 0;
-      const width = Math.max(2, (value / max) * 300);
+      const width = Math.max(2, (value / max) * 240);
       const y = index * rowHeight + 18;
-      return `<text x="0" y="${y + 12}" font-size="12">${esc(getLabel(row))}</text><rect x="190" y="${y}" width="${width}" height="16" fill="#16324f"></rect><text x="${200 + width}" y="${y + 12}" font-size="12">${esc(value)}</text>`;
+      return `<text class="chart-label" x="0" y="${y + 12}">${esc(getLabel(row))}</text><rect class="chart-bar" x="200" y="${y}" width="${width}" height="16" fill="#16324f"></rect><text class="chart-value" x="470" y="${y + 12}">${esc(value)}</text>`;
     })
     .join('');
   return `<div class="chart-box"><div class="chart-title">${esc(title)}</div><svg viewBox="0 0 560 ${height}" role="img">${bars}</svg></div>`;
@@ -3047,7 +3219,7 @@ function showSelectiveRestoreModal(backupData) {
       </div>
     </div>`;
   modal.classList.add('visible');
-  modal.querySelector('#modal-cancel').onclick = () => modal.classList.remove('visible');
+  modal.querySelector('#modal-cancel').onclick = () => closeModal();
   modal.querySelector('#restore-selected-confirm').onclick = async () => {
     const tables = BACKUP_RESTORE_GROUPS.filter((group) =>
       modal.querySelector(`.restore-group[value="${group.key}"]`).checked,
@@ -3058,7 +3230,7 @@ function showSelectiveRestoreModal(backupData) {
     }
     try {
       await api('/api/backup/restore-selected', { method: 'POST', body: { data: backupData, tables } });
-      modal.classList.remove('visible');
+      closeModal();
       toast('Ausgewählte Bereiche wiederhergestellt.');
       logout();
     } catch (error) {

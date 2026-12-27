@@ -21,7 +21,7 @@ const STAFF_FIELDS = [
   'active',
 ];
 
-const SHIFT_FIELDS = ['staff_id', 'shift_date', 'start_time', 'end_time', 'shift_type', 'note'];
+const SHIFT_FIELDS = ['staff_id', 'shift_date', 'end_date', 'start_time', 'end_time', 'shift_type', 'note'];
 
 function dayString(value: unknown): string {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -109,7 +109,7 @@ staffRouter.get(
     }
     if (req.query.from) {
       params.push(String(req.query.from));
-      conditions.push(`s.shift_date >= $${params.length}`);
+      conditions.push(`COALESCE(s.end_date, s.shift_date) >= $${params.length}`);
     }
     if (req.query.to) {
       params.push(String(req.query.to));
@@ -132,6 +132,7 @@ interface ShiftRow {
   first_name: string;
   last_name: string;
   shift_date: Date | string;
+  end_date: Date | string | null;
   start_time: string;
   end_time: string;
   shift_type: string;
@@ -144,14 +145,16 @@ const SHIFT_TYPE_LABELS: Record<string, string> = {
   NACHT: 'Nachtschicht',
 };
 
-function shiftInterval(shiftDate: unknown, startTime: unknown, endTime: unknown) {
-  const date = dayString(shiftDate);
-  const start = new Date(`${date}T${String(startTime).slice(0, 5)}:00Z`);
-  let end = new Date(`${date}T${String(endTime).slice(0, 5)}:00Z`);
+function shiftInterval(shiftDate: unknown, startTime: unknown, endTime: unknown, endDate?: unknown) {
+  const startDate = dayString(shiftDate);
+  const finalDate = endDate ? dayString(endDate) : startDate;
+  const start = new Date(`${startDate}T${String(startTime).slice(0, 5)}:00Z`);
+  let end = new Date(`${finalDate}T${String(endTime).slice(0, 5)}:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    throw new HttpError(400, 'Ungültige Schichtzeit.');
+    throw new HttpError(400, 'Ungültiges Schichtdatum oder ungültige Schichtzeit.');
   }
-  if (end <= start) end = new Date(end.getTime() + 86400000);
+  if (end <= start && finalDate === startDate) end = new Date(end.getTime() + 86400000);
+  if (end <= start) throw new HttpError(400, 'Das Bis-Datum muss nach dem Von-Datum liegen.');
   return { start, end };
 }
 
@@ -160,13 +163,14 @@ async function assertNoOverlappingShift(
   shiftDate: unknown,
   startTime: unknown,
   endTime: unknown,
+  endDate?: unknown,
   excludeId?: number,
 ): Promise<void> {
   const rows = await query<Record<string, any>>('SELECT * FROM shifts WHERE staff_id = $1', [staffId]);
-  const next = shiftInterval(shiftDate, startTime, endTime);
+  const next = shiftInterval(shiftDate, startTime, endTime, endDate);
   for (const row of rows) {
     if (excludeId && Number(row.id) === excludeId) continue;
-    const current = shiftInterval(row.shift_date, row.start_time, row.end_time);
+    const current = shiftInterval(row.shift_date, row.start_time, row.end_time, row.end_date);
     if (next.start < current.end && current.start < next.end) {
       throw new HttpError(409, 'Es gibt bereits eine überschneidende Schicht für diese Person.');
     }
@@ -194,9 +198,10 @@ staffRouter.post(
     let copied = 0;
     for (const shift of sourceShifts) {
       const targetDate = addDays(shift.shift_date as Date | string, 7);
+      const targetEndDate = addDays((shift.end_date || shift.shift_date) as Date | string, 7);
       const existing = await queryOne(
-        'SELECT id FROM shifts WHERE staff_id = $1 AND shift_date = $2 AND start_time = $3 AND end_time = $4',
-        [shift.staff_id, targetDate, shift.start_time, shift.end_time],
+        'SELECT id FROM shifts WHERE staff_id = $1 AND shift_date = $2 AND end_date = $3 AND start_time = $4 AND end_time = $5',
+        [shift.staff_id, targetDate, targetEndDate, shift.start_time, shift.end_time],
       );
       if (existing) continue;
       try {
@@ -205,15 +210,16 @@ staffRouter.post(
           targetDate,
           shift.start_time,
           shift.end_time,
+          targetEndDate,
         );
       } catch (error) {
         if (error instanceof HttpError && error.status === 409) continue;
         throw error;
       }
       await query(
-        `INSERT INTO shifts (staff_id, shift_date, start_time, end_time, shift_type, note)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [shift.staff_id, targetDate, shift.start_time, shift.end_time, shift.shift_type, shift.note],
+        `INSERT INTO shifts (staff_id, shift_date, end_date, start_time, end_time, shift_type, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [shift.staff_id, targetDate, targetEndDate, shift.start_time, shift.end_time, shift.shift_type, shift.note],
       );
       copied += 1;
     }
@@ -228,7 +234,7 @@ staffRouter.get(
     const params: unknown[] = [];
     if (req.query.from) {
       params.push(String(req.query.from));
-      conditions.push(`s.shift_date >= $${params.length}`);
+      conditions.push(`COALESCE(s.end_date, s.shift_date) >= $${params.length}`);
     }
     if (req.query.to) {
       params.push(String(req.query.to));
@@ -244,6 +250,7 @@ staffRouter.get(
     );
     const rows = shifts.map((shift) => [
       formatDate(shift.shift_date),
+      formatDate(shift.end_date || shift.shift_date),
       `${shift.last_name}, ${shift.first_name}`,
       String(shift.start_time).slice(0, 5),
       String(shift.end_time).slice(0, 5),
@@ -256,7 +263,7 @@ staffRouter.get(
     const body = `
       <h1>Dienstplan</h1>
       <p class="muted">${htmlEsc(period)} · Ausdruck aus PflegERP</p>
-      ${tableHtml(['Datum', 'Mitarbeiter/in', 'Von', 'Bis', 'Schicht', 'Notiz'], rows)}
+      ${tableHtml(['Von Datum', 'Bis Datum', 'Mitarbeiter/in', 'Von Uhrzeit', 'Bis Uhrzeit', 'Schicht', 'Notiz'], rows)}
     `;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(printLayout('Dienstplan', body));
@@ -291,7 +298,7 @@ staffRouter.get(
     const params: unknown[] = [];
     if (req.query.from) {
       params.push(String(req.query.from));
-      conditions.push(`s.shift_date >= $${params.length}`);
+      conditions.push(`COALESCE(s.end_date, s.shift_date) >= $${params.length}`);
     }
     if (req.query.to) {
       params.push(String(req.query.to));
@@ -309,12 +316,15 @@ staffRouter.get(
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
     for (const shift of shifts) {
       const label = SHIFT_TYPE_LABELS[shift.shift_type] ?? shift.shift_type;
+      const interval = shiftInterval(shift.shift_date, shift.start_time, shift.end_time, shift.end_date);
+      const start = interval.start.toISOString();
+      const end = interval.end.toISOString();
       lines.push(
         'BEGIN:VEVENT',
         `UID:pflegerp-shift-${shift.id}@pflegerp`,
         `DTSTAMP:${stamp}`,
-        `DTSTART:${icsDateTime(shift.shift_date, shift.start_time)}`,
-        `DTEND:${icsDateTime(shift.shift_date, shift.end_time)}`,
+        `DTSTART:${icsDateTime(start.slice(0, 10), start.slice(11, 16))}`,
+        `DTEND:${icsDateTime(end.slice(0, 10), end.slice(11, 16))}`,
         `SUMMARY:${icsEscape(`${shift.first_name} ${shift.last_name} – ${label}`)}`,
         `DESCRIPTION:${icsEscape(shift.note ?? '')}`,
         'END:VEVENT',
@@ -332,11 +342,13 @@ staffRouter.post(
   asyncHandler(async (req, res) => {
     required(req.body, ['staff_id', 'shift_date', 'start_time', 'end_time']);
     const data = pick(req.body, SHIFT_FIELDS);
+    data.end_date = data.end_date || data.shift_date;
     await assertNoOverlappingShift(
       Number(data.staff_id),
       data.shift_date,
       data.start_time,
       data.end_time,
+      data.end_date,
     );
     const keys = Object.keys(data);
     const rows = await query(
@@ -356,11 +368,13 @@ staffRouter.put(
     const existing = await queryOne<Record<string, any>>('SELECT * FROM shifts WHERE id = $1', [id]);
     if (!existing) throw new HttpError(404, 'Schicht nicht gefunden.');
     const data = pick(req.body, SHIFT_FIELDS);
+    data.end_date = data.end_date ?? existing.end_date ?? data.shift_date ?? existing.shift_date;
     await assertNoOverlappingShift(
       Number(data.staff_id ?? existing.staff_id),
       data.shift_date ?? existing.shift_date,
       data.start_time ?? existing.start_time,
       data.end_time ?? existing.end_time,
+      data.end_date,
       id,
     );
     const updated = await updateRow('shifts', id, data);
