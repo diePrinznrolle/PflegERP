@@ -56,7 +56,8 @@ downloaden und installieren. Alternativ lädst du den Installer manuell von der 
 Dienstplan und Wochenbericht. Unternehmensdaten werden zentral unter
 *Einstellungen → Unternehmensdaten* gepflegt und können nur von der Geschäftsführung geändert werden.
 Kontakt- und Bankdaten werden automatisch in Rechnung und Mahnung übernommen. Steuernummer oder
-USt-IdNr. können alternativ angegeben werden.
+USt-IdNr. können alternativ angegeben werden. Feldsymbole sind in beiden Farbmodi einheitlich und
+ohne Doppelelemente; bei Aufgaben erscheinen die Prioritätsfarben wieder zusammen mit dem Dropdown.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
