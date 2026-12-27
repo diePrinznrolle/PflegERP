@@ -53,7 +53,8 @@ jobs:
       - name: Version ermitteln
         shell: pwsh
         run: |
-          $V = [string]::Join('.', (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version.Split('.')[0..1])
+          $V = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($V.EndsWith('.0')) { $V = $V.Substring(0, $V.Length - 2) }
           "V=$V" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
@@ -90,7 +91,7 @@ jobs:
         working-directory: desktop
         run: npm run pack
       - name: Version ermitteln
-        run: echo "V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")" >> "$GITHUB_ENV"
+        run: echo "V=$(node -p 'require("./desktop/package.json").version.replace(/\.0$/, "")')" >> "$GITHUB_ENV"
       - name: Mac-Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:
@@ -120,7 +121,7 @@ jobs:
         working-directory: desktop
         run: npm run pack
       - name: Version ermitteln
-        run: echo "V=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")" >> "$GITHUB_ENV"
+        run: echo "V=$(node -p 'require("./desktop/package.json").version.replace(/\.0$/, "")')" >> "$GITHUB_ENV"
       - name: Linux-Installer als Artifact hochladen
         uses: actions/upload-artifact@v4
         with:

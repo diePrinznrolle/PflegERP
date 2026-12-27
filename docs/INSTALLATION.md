@@ -2,7 +2,7 @@
 
 Fertige Versionen gibt es als **Komplett-ZIP oder Installer für Windows, Mac und Linux** auf der
 [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) zum Einzel-Download
-(`PflegERP-Windows-Installer-2.1.zip`, `PflegERP-Mac-Installer-2.1.zip`, `PflegERP-Linux-Installer-2.1.zip` –
+(`PflegERP-Windows-Installer-2.1.1.zip`, `PflegERP-Mac-Installer-2.1.1.zip`, `PflegERP-Linux-Installer-2.1.1.zip` –
 die Version steht jeweils im Dateinamen).
 Die Mac-Version ist für Apple Silicon (M1 und neuer) gebaut.
 
@@ -31,17 +31,17 @@ Die fertigen Installer für dein Betriebssystem stehen auf der
 auf deinem eigenen Gerät:
 
 **Windows**
-1. `PflegERP-Windows-Installer-2.1.zip` herunterladen und entpacken.
-2. `PflegERP Setup 2.1.0.exe` ausführen und den Installationsassistenten durchlaufen lassen.
+1. `PflegERP-Windows-Installer-2.1.1.zip` herunterladen und entpacken.
+2. `PflegERP Setup 2.1.1.exe` ausführen und den Installationsassistenten durchlaufen lassen.
 3. Die App startet den Server automatisch im Hintergrund; beim Schließen wird er beendet.
 
 **Mac (Apple Silicon M1 und neuer)**
-1. `PflegERP-Mac-Installer-2.1.zip` herunterladen und entpacken.
+1. `PflegERP-Mac-Installer-2.1.1.zip` herunterladen und entpacken.
 2. Die DMG-Datei öffnen und PflegERP in den Programme-Ordner ziehen.
 3. Beim ersten Start Rechtsklick → „Öffnen" (die App ist nicht zertifiziert).
 
 **Linux (64-Bit)**
-1. `PflegERP-Linux-Installer-2.1.zip` herunterladen und entpacken.
+1. `PflegERP-Linux-Installer-2.1.1.zip` herunterladen und entpacken.
 2. Die AppImage-Datei direkt ausführen.
 
 **Anmeldung nach der Installation**
@@ -59,7 +59,7 @@ Warnungen bei doppelten Bettenzuordnungen und überschneidenden Schichten.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
-**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.1.zip`) wird im Abschnitt
+**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.1.1.zip`) wird im Abschnitt
 „Schnellstart" oben beschrieben.
 
 ## Vollinstallation (Server im Netzwerk / Cloud)
