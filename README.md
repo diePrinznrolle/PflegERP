@@ -3,6 +3,12 @@
 ERP-System für Pflege- und Gesundheitseinrichtungen. Desktop-Anwendung mit zentralem
 Backend-Server und PostgreSQL-Datenbank.
 
+## Überblick
+
+PflegERP ist ein ERP für Pflegeeinrichtungen mit Bewohnerakte, Personal und
+Dienstplanung, Dokumentation, Abrechnung, Qualitätsmanagement, Berichten,
+Backup und Desktop-Anwendung für Windows, Mac und Linux.
+
 ## Downloads (fertige Versionen)
 
 Fertige Versionen stehen auf der [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases)
