@@ -27,6 +27,9 @@ zum Einzel-Download bereit – pro Version **eine komplette ZIP und drei Install
 Der automatische Hintergrund-Update-Download ist derzeit für die Windows-Installation aktiv;
 auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.
 
+PDF-Dokumente lassen sich in der Desktop-Anwendung zuerst als Vorschau öffnen und anschließend
+als PDF speichern.
+
 ## Module
 
 - **Dashboard** – Kennzahlen, Ampel und Geburtstage auf einen Blick
