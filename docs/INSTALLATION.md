@@ -2,7 +2,7 @@
 
 Fertige Versionen gibt es als **Komplett-ZIP oder Installer für Windows, Mac und Linux** auf der
 [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) zum Einzel-Download
-(`PflegERP-Windows-Installer-2.3.zip`, `PflegERP-Mac-Installer-2.3.zip`, `PflegERP-Linux-Installer-2.3.zip` –
+(`PflegERP-Windows-Installer-2.3.1.zip`, `PflegERP-Mac-Installer-2.3.1.zip`, `PflegERP-Linux-Installer-2.3.1.zip` –
 die Version steht jeweils im Dateinamen).
 Die Mac-Version ist für Apple Silicon (M1 und neuer) gebaut.
 
@@ -31,17 +31,17 @@ Die fertigen Installer für dein Betriebssystem stehen auf der
 auf deinem eigenen Gerät:
 
 **Windows**
-1. `PflegERP-Windows-Installer-2.3.zip` herunterladen und entpacken.
-2. `PflegERP Setup 2.3.0.exe` ausführen und den Installationsassistenten durchlaufen lassen.
+1. `PflegERP-Windows-Installer-2.3.1.zip` herunterladen und entpacken.
+2. `PflegERP Setup 2.3.1.exe` ausführen und den Installationsassistenten durchlaufen lassen.
 3. Die App startet den Server automatisch im Hintergrund; beim Schließen wird er beendet.
 
 **Mac (Apple Silicon M1 und neuer)**
-1. `PflegERP-Mac-Installer-2.3.zip` herunterladen und entpacken.
+1. `PflegERP-Mac-Installer-2.3.1.zip` herunterladen und entpacken.
 2. Die DMG-Datei öffnen und PflegERP in den Programme-Ordner ziehen.
 3. Beim ersten Start Rechtsklick → „Öffnen" (die App ist nicht zertifiziert).
 
 **Linux (64-Bit)**
-1. `PflegERP-Linux-Installer-2.3.zip` herunterladen und entpacken.
+1. `PflegERP-Linux-Installer-2.3.1.zip` herunterladen und entpacken.
 2. Die AppImage-Datei direkt ausführen.
 
 **Anmeldung nach der Installation**
@@ -52,19 +52,15 @@ auf deinem eigenen Gerät:
 Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
 downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
 
-**Neu in Version 2.3:** Rechnungen mit vollständigen Pflichtangaben nach § 14 Abs. 4 UStG,
-Rechnungs-PDF mit Absender, Empfänger, Leistungsdatum und separat ausgewiesenem Steuerbetrag,
-zentral einstellbare Absenderdaten sowie automatische Übernahme der Bewohnerdaten. Außerdem:
-Aufgaben sortieren und Priorität direkt ändern, Anhänge umbenennen und Vorschau korrigieren,
-Schichten mit Von-/Bis-Datum, bessere Berichte, sichtbare Kalender-Symbole und korrigiertes
-Dialog-Overlay.
-
-Die Absenderdaten für Rechnungen pflegst du unter *Einstellungen → Rechnungsdaten*. Bei einer neuen
-Rechnung werden Name, Anschrift und Steuernummer oder USt-IdNr. automatisch übernommen.
+**Neu in Version 2.3.1:** PDF-Vorschau für Rechnung, Mahnung, Bewohnerakte, Notfallkarte,
+Dienstplan und Wochenbericht. Unternehmensdaten werden zentral unter
+*Einstellungen → Unternehmensdaten* gepflegt und können nur von der Geschäftsführung geändert werden.
+Kontakt- und Bankdaten werden automatisch in Rechnung und Mahnung übernommen. Steuernummer oder
+USt-IdNr. können alternativ angegeben werden.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
-**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.3.zip`) wird im Abschnitt
+**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.3.1.zip`) wird im Abschnitt
 „Schnellstart" oben beschrieben.
 
 ## Vollinstallation (Server im Netzwerk / Cloud)
@@ -200,7 +196,7 @@ Die Server-Adresse wird beim Anmelden in der Desktop-Anwendung eingetragen.
 | Personal | Mitarbeiterstammdaten |
 | Dienstplan | Schichten mit Von-/Bis-Datum, Zeiten und Schichtart |
 | Dokumentation | Pflegeverläufe, Medikation, Hygiene, Beobachtungen – mit Vorlagen (Pflegeanamnese, Pflegebericht, Medikamentengabe, Hygienescheck, Wunddokumentation) |
-| Abrechnung | Rechnungen mit Positionen, Steuersatz, Status und Pflichtangaben nach § 14 Abs. 4 UStG; Rechnungs- und Mahnungs-PDF |
+| Abrechnung | Rechnungen mit Positionen, Steuersatz, Status und Pflichtangaben nach § 14 Abs. 4 UStG; Rechnungs- und Mahnungs-PDF mit Vorschau und zentralen Unternehmensdaten |
 | Qualitätsmanagement | Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte |
 | Benutzer & Rechte | Benutzerverwaltung und einstellbare Rollenberechtigungen |
 

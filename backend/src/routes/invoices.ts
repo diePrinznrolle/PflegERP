@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { PoolClient } from 'pg';
-import { requireAuth } from '../auth';
-import { requirePermission } from '../permissions';
+import { requireAuth, requireRole } from '../auth';
 import { getSetting, setSetting } from '../settings';
 import { pool, query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
@@ -22,6 +21,12 @@ const INVOICE_FIELDS = [
   'supplier_name',
   'supplier_address',
   'supplier_tax_id',
+  'supplier_vat_id',
+  'supplier_phone',
+  'supplier_email',
+  'supplier_bank_name',
+  'supplier_iban',
+  'supplier_bic',
   'recipient_name',
   'recipient_address',
   'tax_rate',
@@ -50,7 +55,17 @@ async function insertItems(client: PoolClient, invoiceId: number, items: Invoice
   }
 }
 
-const INVOICE_DEFAULT_KEYS = ['supplier_name', 'supplier_address', 'supplier_tax_id'] as const;
+const INVOICE_DEFAULT_KEYS = [
+  'supplier_name',
+  'supplier_address',
+  'supplier_tax_id',
+  'supplier_vat_id',
+  'supplier_phone',
+  'supplier_email',
+  'supplier_bank_name',
+  'supplier_iban',
+  'supplier_bic',
+] as const;
 
 function isMissing(value: unknown): boolean {
   return value === undefined || value === null || String(value).trim() === '';
@@ -77,6 +92,16 @@ async function completeInvoiceData(client: PoolClient, data: Record<string, unkn
   return data;
 }
 
+async function getCompanySettings(): Promise<Record<string, string>> {
+  const settings: Record<string, string> = {};
+  await Promise.all(
+    INVOICE_DEFAULT_KEYS.map(async (key) => {
+      settings[key] = (await getSetting(`invoice_${key}`)) || '';
+    }),
+  );
+  return settings;
+}
+
 function validateInvoice(data: Record<string, unknown>, requireLegal = false): void {
   if (data.status !== undefined && !INVOICE_STATUSES.includes(String(data.status))) {
     throw new HttpError(400, 'Ungültiger Rechnungsstatus.');
@@ -91,13 +116,15 @@ function validateInvoice(data: Record<string, unknown>, requireLegal = false): v
   const labels: Record<string, string> = {
     supplier_name: 'Name des leistenden Unternehmers',
     supplier_address: 'Anschrift des leistenden Unternehmers',
-    supplier_tax_id: 'Steuernummer oder USt-IdNr.',
     recipient_name: 'Name des Leistungsempfängers',
     recipient_address: 'Anschrift des Leistungsempfängers',
     delivery_date: 'Tag der Lieferung oder Leistung',
   };
   for (const [key, label] of Object.entries(labels)) {
     if (isMissing(data[key])) throw new HttpError(400, `Pflichtangabe nach § 14 Abs. 4 UStG fehlt: ${label}.`);
+  }
+  if (isMissing(data.supplier_tax_id) && isMissing(data.supplier_vat_id)) {
+    throw new HttpError(400, 'Pflichtangabe nach § 14 Abs. 4 UStG fehlt: Steuernummer oder USt-IdNr.');
   }
 }
 
@@ -156,6 +183,10 @@ function invoiceAddress(value: unknown): string {
 
 async function invoiceDocument(invoice: Row, items: Row[], dunning: boolean): Promise<string> {
   const title = dunning ? `Mahnung ${invoice.invoice_number}` : `Rechnung ${invoice.invoice_number}`;
+  const company = await getCompanySettings();
+  for (const key of INVOICE_DEFAULT_KEYS) {
+    if (isMissing(invoice[key]) && company[key]) invoice[key] = company[key];
+  }
   const amountNet = Number(invoice.amount_net || 0);
   const amountGross = Number(invoice.amount_gross || 0);
   const amountTax = amountGross - amountNet;
@@ -170,17 +201,25 @@ async function invoiceDocument(invoice: Row, items: Row[], dunning: boolean): Pr
   const missing: string[] = [];
   if (!invoice.supplier_name) missing.push('Name des leistenden Unternehmers');
   if (!invoice.supplier_address) missing.push('Anschrift des leistenden Unternehmers');
-  if (!invoice.supplier_tax_id) missing.push('Steuernummer oder USt-IdNr.');
+  if (isMissing(invoice.supplier_tax_id) && isMissing(invoice.supplier_vat_id)) missing.push('Steuernummer oder USt-IdNr.');
   if (!recipientName) missing.push('Name des Leistungsempfängers');
   if (!recipientAddress) missing.push('Anschrift des Leistungsempfängers');
   if (!invoice.delivery_date) missing.push('Tag der Lieferung oder Leistung');
+  const paymentDetails = [
+    invoice.supplier_bank_name ? `Bank: ${invoiceAddress(invoice.supplier_bank_name)}` : '',
+    invoice.supplier_iban ? `IBAN: ${invoiceAddress(invoice.supplier_iban)}` : '',
+    invoice.supplier_bic ? `BIC: ${invoiceAddress(invoice.supplier_bic)}` : '',
+  ].filter(Boolean);
   const body = `
     <h1>${htmlEsc(title)}</h1>
     <div class="invoice-parties">
       <p><strong>Leistender Unternehmer:</strong><br />
       ${invoiceAddress(invoice.supplier_name)}<br />
       ${invoiceAddress(invoice.supplier_address)}<br />
-      Steuernummer/USt-IdNr.: ${invoiceAddress(invoice.supplier_tax_id)}</p>
+      ${invoice.supplier_tax_id ? `Steuernummer: ${invoiceAddress(invoice.supplier_tax_id)}<br />` : ''}
+      ${invoice.supplier_vat_id ? `USt-IdNr.: ${invoiceAddress(invoice.supplier_vat_id)}<br />` : ''}
+      ${invoice.supplier_phone ? `Telefon: ${invoiceAddress(invoice.supplier_phone)}<br />` : ''}
+      ${invoice.supplier_email ? `E-Mail: ${invoiceAddress(invoice.supplier_email)}` : ''}</p>
       <p><strong>Leistungsempfänger:</strong><br />
       ${invoiceAddress(recipientName || '–')}${recipientAddress ? `<br />${invoiceAddress(recipientAddress)}` : ''}</p>
     </div>
@@ -193,6 +232,7 @@ async function invoiceDocument(invoice: Row, items: Row[], dunning: boolean): Pr
     <strong>Steuersatz:</strong> ${Number(invoice.tax_rate || 0).toFixed(2)} %<br />
     <strong>Steuerbetrag:</strong> ${amountTax.toFixed(2)} €<br />
     <strong>Bruttobetrag:</strong> ${amountGross.toFixed(2)} €</p>
+    ${paymentDetails.length ? `<div class="invoice-payment"><strong>Zahlungsdaten:</strong><br />${paymentDetails.join('<br />')}</div>` : ''}
     ${missing.length ? `<p><strong>Hinweis:</strong> Beim Bearbeiten fehlen noch: ${htmlEsc(missing.join(', '))}.</p>` : ''}
     ${dunning ? '<p>Bitte überweisen Sie den offenen Betrag bis zum genannten Fälligkeitsdatum.</p>' : '<p>Vielen Dank für Ihre Zahlung.</p>'}
   `;
@@ -220,15 +260,13 @@ invoicesRouter.get(
 invoicesRouter.get(
   '/defaults',
   asyncHandler(async (_req, res) => {
-    const defaults: Record<string, string> = {};
-    for (const key of INVOICE_DEFAULT_KEYS) defaults[key] = (await getSetting(`invoice_${key}`)) || '';
-    res.json(defaults);
+    res.json(await getCompanySettings());
   }),
 );
 
 invoicesRouter.put(
   '/defaults',
-  requirePermission('settings'),
+  requireRole('GESCHAEFTSFUEHRUNG'),
   asyncHandler(async (req, res) => {
     for (const key of INVOICE_DEFAULT_KEYS) {
       await setSetting(`invoice_${key}`, String(req.body?.[key] ?? '').trim());
