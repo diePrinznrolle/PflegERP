@@ -140,24 +140,6 @@ document.querySelector('#modal').addEventListener('click', (event) => {
   if (event.target.id === 'modal') event.target.querySelector('#modal-cancel')?.click();
 });
 
-document.addEventListener('click', (event) => {
-  const button = event.target.closest('.field-picker');
-  if (!button) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const input = button.parentElement.querySelector('input');
-  if (!input) return;
-  try {
-    if (typeof input.showPicker === 'function') input.showPicker();
-    else {
-      input.focus();
-      input.click();
-    }
-  } catch {
-    input.focus();
-  }
-});
-
 async function api(path, options = {}) {
   const res = await fetch(state.serverUrl + path, {
     method: options.method || 'GET',
@@ -358,11 +340,6 @@ function fieldHTML(field, value) {
     ? `<datalist id="${esc(field.list)}">${field.datalist.map((option) => `<option value="${esc(option)}"></option>`).join('')}</datalist>`
     : '';
   const input = `<input type="${field.type || 'text'}" name="${field.name}" value="${esc(val)}" ${required} ${step} ${readonly} ${list} />`;
-  if (field.type === 'date' || field.type === 'time') {
-    const pickerLabel = field.type === 'date' ? 'Kalender öffnen' : 'Uhrzeit öffnen';
-    const icon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 2v3M17 2v3M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>';
-    return `<label>${esc(field.label)}<span class="field-with-picker">${input}<button type="button" class="field-picker" aria-label="${pickerLabel}" title="${pickerLabel}">${icon}</button></span>${datalist}</label>`;
-  }
   return `<label>${esc(field.label)}${input}${datalist}</label>`;
 }
 
@@ -750,6 +727,8 @@ const APP_CHANGELOG = [
   'Unternehmensdaten zentral in den Einstellungen; nur die Geschäftsführung kann sie ändern',
   'Kontakt- und Bankdaten automatisch in Rechnung und Mahnung',
   'Steuernummer oder USt-IdNr. als alternative Pflichtangabe',
+  'Feldsymbole in beiden Farbmodi einheitlich und ohne Doppelelemente',
+  'Prioritätsfarben bei Aufgaben wieder mit Dropdown',
 ];
 
 function showWhatsNewIfNeeded() {
@@ -2397,8 +2376,8 @@ async function renderTasks() {
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
         {
           label: 'Priorität',
-          render: (r) => `<select class="task-priority-select" data-id="${r.id}" aria-label="Priorität für ${esc(r.title)}">${Object.entries(PRIORITY_LABELS)
-            .map(([value, text]) => `<option value="${value}" ${r.priority === value ? 'selected' : ''}>${esc(text)}</option>`)
+          render: (r) => `<select class="task-priority-select ${PRIORITY_CLASSES[r.priority] || ''}" data-id="${r.id}" data-priority="${r.priority}" aria-label="Priorität für ${esc(r.title)}">${Object.entries(PRIORITY_LABELS)
+            .map(([value, text]) => `<option class="${PRIORITY_CLASSES[value] || ''}" value="${value}" ${r.priority === value ? 'selected' : ''}>${esc(text)}</option>`)
             .join('')}</select>`,
         },
         { label: 'Wiederholung', render: (r) => esc(label(REPEAT_LABELS, r.repeat_interval)) },
