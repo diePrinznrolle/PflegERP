@@ -121,7 +121,13 @@ function toast(message) {
 }
 
 function closeModal() {
-  document.querySelector('#modal')?.classList.remove('visible');
+  const modal = document.querySelector('#modal');
+  const previewUrl = modal?.dataset.previewUrl;
+  if (previewUrl) {
+    URL.revokeObjectURL(previewUrl);
+    delete modal.dataset.previewUrl;
+  }
+  modal?.classList.remove('visible');
 }
 
 document.addEventListener('keydown', (event) => {
@@ -216,6 +222,32 @@ async function printHtmlFile(filename, html) {
   printWindow.print();
 }
 
+function showDocumentPreview(title, filename, html) {
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+  const modal = document.querySelector('#modal');
+  const previousPreviewUrl = modal.dataset.previewUrl;
+  if (previousPreviewUrl) URL.revokeObjectURL(previousPreviewUrl);
+  modal.dataset.previewUrl = url;
+  modal.innerHTML = `
+    <div class="modal-box document-preview">
+      <h2>${esc(title)}</h2>
+      <iframe class="document-preview-frame" src="${esc(url)}" title="${esc(title)}"></iframe>
+      <div class="form-actions">
+        <button type="button" class="primary" id="preview-save">PDF speichern</button>
+        <button type="button" class="secondary" id="modal-cancel">Schließen</button>
+      </div>
+    </div>`;
+  modal.classList.add('visible');
+  modal.querySelector('#modal-cancel').onclick = closeModal;
+  modal.querySelector('#preview-save').onclick = async () => {
+    try {
+      await printHtmlFile(filename, html);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+}
+
 /* ---------- Tabellen ---------- */
 
 function tableHTML(columns, rows, emptyText = 'Keine Einträge vorhanden.') {
@@ -301,7 +333,8 @@ function fieldHTML(field, value) {
     return `<label>${esc(field.label)}<select name="${field.name}" ${required}>${options}</select></label>`;
   }
   if (field.type === 'textarea') {
-    return `<label>${esc(field.label)}<textarea name="${field.name}" ${required}>${esc(value ?? '')}</textarea></label>`;
+    const readonly = field.readonly ? 'readonly' : '';
+    return `<label>${esc(field.label)}<textarea name="${field.name}" ${required} ${readonly}>${esc(value ?? '')}</textarea></label>`;
   }
   if (field.type === 'tax_rate') {
     const rates = field.rates || ['0', '7', '19'];
@@ -490,7 +523,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '2.3';
+const APP_VERSION = '2.3.1';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -713,14 +746,10 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'Rechnungen mit vollständigen Pflichtangaben nach § 14 Abs. 4 UStG',
-  'Rechnungs-PDF mit Absender, Empfänger, Leistungsdatum und Steuerbetrag',
-  'Automatische Übernahme der Absenderdaten und Bewohnerdaten',
-  'Aufgaben sortieren und Priorität direkt ändern',
-  'Anhänge umbenennen und Vorschau korrigiert',
-  'Schichten mit Von-/Bis-Datum',
-  'Berichte, Steuersatz-Dropdown und Dialog-Overlay korrigiert',
-  'Kalender- und Feldsymbole in beiden Farbmodi gut sichtbar',
+  'PDF-Vorschau für Rechnung, Mahnung, Bewohnerakte, Notfallkarte, Dienstplan und Wochenbericht',
+  'Unternehmensdaten zentral in den Einstellungen; nur die Geschäftsführung kann sie ändern',
+  'Kontakt- und Bankdaten automatisch in Rechnung und Mahnung',
+  'Steuernummer oder USt-IdNr. als alternative Pflichtangabe',
 ];
 
 function showWhatsNewIfNeeded() {
@@ -1290,8 +1319,8 @@ async function showResidentDetail(id) {
       <h2>${esc(resident.last_name)}, ${esc(resident.first_name)}</h2>
       <div>
         <button class="secondary" id="btn-back">← Zurück</button>
-        <button class="secondary" id="btn-print-resident">Drucken / PDF</button>
-        <button class="secondary" id="btn-emergency-card">Notfallkarte PDF</button>
+        <button class="secondary" id="btn-print-resident">Vorschau / PDF</button>
+        <button class="secondary" id="btn-emergency-card">Notfallkarte Vorschau</button>
         <button class="secondary" id="btn-export-resident">Gesamtexport</button>
         <button class="secondary" id="btn-vitals-export">Vitalwerte CSV</button>
         <button class="secondary" id="btn-documentation-export">Dokumentation CSV</button>
@@ -1374,7 +1403,8 @@ async function showResidentDetail(id) {
   document.querySelector('#btn-print-resident').onclick = async () => {
     try {
       const html = await fetchText(`/api/residents/${id}/print`);
-      await printHtmlFile(`Bewohnerakte_${resident.last_name}_${resident.first_name}.pdf`, html);
+      const filename = `Bewohnerakte_${resident.last_name}_${resident.first_name}.pdf`;
+      showDocumentPreview(`Bewohnerakte ${resident.last_name}, ${resident.first_name}`, filename, html);
     } catch (error) {
       toast(error.message);
     }
@@ -1390,7 +1420,8 @@ async function showResidentDetail(id) {
   document.querySelector('#btn-emergency-card').onclick = async () => {
     try {
       const html = await fetchText(`/api/residents/${id}/emergency-card`);
-      await printHtmlFile(`Notfallkarte_${resident.last_name}_${resident.first_name}.pdf`, html);
+      const filename = `Notfallkarte_${resident.last_name}_${resident.first_name}.pdf`;
+      showDocumentPreview(`Notfallkarte ${resident.last_name}, ${resident.first_name}`, filename, html);
     } catch (error) {
       toast(error.message);
     }
@@ -1968,7 +1999,7 @@ async function renderShifts() {
       .join('')}</div>`;
   }
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-week">Wochenansicht</button> <button class="secondary" id="btn-copy-week">Vorlage Folgewoche</button> <button class="secondary" id="btn-print">Drucken / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="secondary" id="btn-shifts-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
+    <div class="page-header"><h2>Dienstplan</h2><div><button class="secondary" id="btn-week">Wochenansicht</button> <button class="secondary" id="btn-copy-week">Vorlage Folgewoche</button> <button class="secondary" id="btn-print">Vorschau / PDF</button> <button class="secondary" id="btn-ics">Kalender exportieren (.ics)</button> <button class="secondary" id="btn-shifts-export">CSV-Export</button> <button class="primary" id="btn-add">+ Neue Schicht</button></div></div>
     <div class="page-header">
       <button class="secondary" id="cal-prev">«</button>
       <strong>${esc(firstDay.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</strong>
@@ -2055,7 +2086,7 @@ async function renderShifts() {
   document.querySelector('#btn-print').onclick = async () => {
     try {
       const html = await fetchText(`/api/shifts/print?from=${from}&to=${to}`);
-      await printHtmlFile(`Dienstplan_${from}_${to}.pdf`, html);
+      showDocumentPreview(`Dienstplan ${from} bis ${to}`, `Dienstplan_${from}_${to}.pdf`, html);
     } catch (error) {
       toast(error.message);
     }
@@ -2641,9 +2672,10 @@ async function invoiceFields() {
       type: 'select',
       options: [{ value: '', label: '– keine Zuordnung –' }, ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` }))],
     },
-    { name: 'supplier_name', label: 'Leistender Unternehmer (Name)', required: true },
-    { name: 'supplier_address', label: 'Anschrift des leistenden Unternehmers', type: 'textarea', required: true },
-    { name: 'supplier_tax_id', label: 'Steuernummer oder USt-IdNr.', required: true },
+    { name: 'supplier_name', label: 'Leistender Unternehmer (automatisch)', required: true, readonly: true },
+    { name: 'supplier_address', label: 'Anschrift des leistenden Unternehmers (automatisch)', type: 'textarea', required: true, readonly: true },
+    { name: 'supplier_tax_id', label: 'Steuernummer (automatisch)', readonly: true },
+    { name: 'supplier_vat_id', label: 'USt-IdNr. (automatisch)', readonly: true },
     { name: 'recipient_name', label: 'Leistungsempfänger (Name)' },
     { name: 'recipient_address', label: 'Anschrift des Leistungsempfängers', type: 'textarea' },
     { name: 'invoice_number', label: 'Rechnungsnummer (automatisch)', readonly: true },
@@ -2690,11 +2722,11 @@ async function renderInvoices() {
           render: (r) =>
             actionsHTML(r.id, {
               extra: `
-                <button class="secondary small extra" data-id="${r.id}" data-action="invoice-pdf">Rechnung PDF</button>
+                <button class="secondary small extra" data-id="${r.id}" data-action="invoice-preview">Rechnung Vorschau</button>
                 ${['OFFEN', 'BEZAHLT'].includes(r.status)
                   ? `<button class="secondary small extra" data-id="${r.id}" data-action="toggle-status">${r.status === 'BEZAHLT' ? 'Unbezahlt' : 'Bezahlt'}</button>`
                   : ''}
-                ${r.status === 'OFFEN' ? `<button class="secondary small extra" data-id="${r.id}" data-action="dunning">Mahnung PDF</button>` : ''}`,
+                ${r.status === 'OFFEN' ? `<button class="secondary small extra" data-id="${r.id}" data-action="dunning-preview">Mahnung Vorschau</button>` : ''}`,
             }),
         },
       ],
@@ -2735,6 +2767,7 @@ async function renderInvoices() {
           supplier_name: defaults.supplier_name || '',
           supplier_address: defaults.supplier_address || '',
           supplier_tax_id: defaults.supplier_tax_id || '',
+          supplier_vat_id: defaults.supplier_vat_id || '',
         },
         async (data, form) => {
           if (data.tax_rate === null) data.tax_rate = 19;
@@ -2766,6 +2799,7 @@ async function renderInvoices() {
           supplier_name: detail.supplier_name || defaults.supplier_name || '',
           supplier_address: detail.supplier_address || defaults.supplier_address || '',
           supplier_tax_id: detail.supplier_tax_id || defaults.supplier_tax_id || '',
+          supplier_vat_id: detail.supplier_vat_id || defaults.supplier_vat_id || '',
         },
         async (data, form) => {
           if (data.tax_rate === null) data.tax_rate = 19;
@@ -2780,19 +2814,12 @@ async function renderInvoices() {
       );
     },
     onExtra: async (row, btn) => {
-      if (btn.dataset.action === 'invoice-pdf') {
+      if (['invoice-preview', 'dunning-preview'].includes(btn.dataset.action)) {
+        const dunning = btn.dataset.action === 'dunning-preview';
         try {
-          const html = await fetchText(`/api/invoices/${row.id}/pdf`);
-          await printHtmlFile(`Rechnung_${row.invoice_number}.pdf`, html);
-        } catch (error) {
-          toast(error.message);
-        }
-        return;
-      }
-      if (btn.dataset.action === 'dunning') {
-        try {
-          const html = await fetchText(`/api/invoices/${row.id}/dunning`);
-          await printHtmlFile(`Mahnung_${row.invoice_number}.pdf`, html);
+          const html = await fetchText(`/api/invoices/${row.id}/${dunning ? 'dunning' : 'pdf'}`);
+          const title = `${dunning ? 'Mahnung' : 'Rechnung'} ${row.invoice_number}`;
+          showDocumentPreview(title, `${title.replace(' ', '_')}.pdf`, html);
         } catch (error) {
           toast(error.message);
         }
@@ -2834,7 +2861,7 @@ async function renderReports() {
   const openTotal = openInvoices.reduce((sum, r) => sum + Number(r.amount_gross || 0), 0);
   const shiftsTotal = d.shiftsThisMonth.reduce((sum, r) => sum + Number(r.count || 0), 0);
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Berichte &amp; Statistiken</h2><button class="secondary" id="btn-weekly-report">Wochenbericht PDF</button></div>
+    <div class="page-header"><h2>Berichte &amp; Statistiken</h2><button class="secondary" id="btn-weekly-report">Wochenbericht Vorschau</button></div>
     <div class="cards">
       ${isGF ? card('Offene Rechnungen', openInvoices.length) : ''}
       ${isGF ? card('Offener Betrag', euro(openTotal)) : ''}
@@ -2885,7 +2912,7 @@ async function renderReports() {
   document.querySelector('#btn-weekly-report').onclick = async () => {
     try {
       const html = await fetchText('/api/reports/weekly');
-      await printHtmlFile('Wochenbericht.pdf', html);
+      showDocumentPreview('Wochenbericht', 'Wochenbericht.pdf', html);
     } catch (error) {
       toast(error.message);
     }
@@ -3263,9 +3290,10 @@ function showSelectiveRestoreModal(backupData) {
 
 async function renderSettings() {
   const canManageSettings = hasPermission('settings');
+  const canManageCompany = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   const backups = canManageSettings ? await api('/api/backup/list').catch(() => []) : [];
   const backupDir = canManageSettings ? await api('/api/settings/backup-dir').catch(() => ({ backup_dir: '' })) : { backup_dir: '' };
-  const invoiceDefaults = canManageSettings ? await api('/api/invoices/defaults').catch(() => ({})) : {};
+  const invoiceDefaults = canManageCompany ? await api('/api/invoices/defaults').catch(() => ({})) : {};
   const backupStatus = canManageSettings
     ? await api('/api/backup/status').catch(() => ({ auto_enabled: true, reminder: false, last_backup_at: null }))
     : { auto_enabled: true, reminder: false, last_backup_at: null };
@@ -3287,14 +3315,23 @@ async function renderSettings() {
     <button type="button" class="secondary" id="btn-check-updates">Updates prüfen</button>
     ${canManageSettings ? `
     <hr />
-    <h3>Rechnungsdaten</h3>
-    <p class="subtitle">Diese Angaben werden bei neuen Rechnungen automatisch übernommen und auf der Rechnung als leistender Unternehmer ausgewiesen.</p>
-    <form id="invoice-defaults-form" style="max-width:520px">
-      <label>Name des leistenden Unternehmers<input name="supplier_name" type="text" value="${esc(invoiceDefaults.supplier_name)}" required /></label>
+    ${canManageCompany ? `
+    <h3>Unternehmensdaten</h3>
+    <p class="subtitle">Nur die Geschäftsführung kann diese Daten ändern. Neue Rechnungen und Mahnungen verwenden sie automatisch für Vorschau und PDF.</p>
+    <form id="invoice-defaults-form" style="max-width:640px">
+      <label>Firma / Name des leistenden Unternehmers<input name="supplier_name" type="text" value="${esc(invoiceDefaults.supplier_name)}" required /></label>
       <label>Anschrift<textarea name="supplier_address" required>${esc(invoiceDefaults.supplier_address)}</textarea></label>
-      <label>Steuernummer oder USt-IdNr.<input name="supplier_tax_id" type="text" value="${esc(invoiceDefaults.supplier_tax_id)}" required /></label>
-      <button type="submit" class="primary">Rechnungsdaten speichern</button>
+      <label>Steuernummer<input name="supplier_tax_id" type="text" value="${esc(invoiceDefaults.supplier_tax_id)}" /></label>
+      <label>USt-IdNr.<input name="supplier_vat_id" type="text" value="${esc(invoiceDefaults.supplier_vat_id)}" /></label>
+      <p class="subtitle">Steuernummer oder USt-IdNr. ist für die Rechnung erforderlich.</p>
+      <label>Telefon<input name="supplier_phone" type="text" value="${esc(invoiceDefaults.supplier_phone)}" /></label>
+      <label>E-Mail<input name="supplier_email" type="email" value="${esc(invoiceDefaults.supplier_email)}" /></label>
+      <label>Bank / Kreditinstitut<input name="supplier_bank_name" type="text" value="${esc(invoiceDefaults.supplier_bank_name)}" /></label>
+      <label>IBAN<input name="supplier_iban" type="text" value="${esc(invoiceDefaults.supplier_iban)}" /></label>
+      <label>BIC<input name="supplier_bic" type="text" value="${esc(invoiceDefaults.supplier_bic)}" /></label>
+      <button type="submit" class="primary">Unternehmensdaten speichern</button>
     </form>
+    ` : ''}
     <h3>Datensicherung</h3>
     <label class="checkbox-label"><input type="checkbox" id="auto-backup-toggle" ${backupStatus.auto_enabled ? 'checked' : ''} /> Automatisches Backup</label>
     <p class="subtitle">Letztes Backup: ${backupStatus.last_backup_at ? esc(new Date(backupStatus.last_backup_at).toLocaleString('de-DE')) : 'noch keins'}</p>
@@ -3357,9 +3394,15 @@ async function renderSettings() {
             supplier_name: invoiceDefaultsForm.supplier_name.value.trim(),
             supplier_address: invoiceDefaultsForm.supplier_address.value.trim(),
             supplier_tax_id: invoiceDefaultsForm.supplier_tax_id.value.trim(),
+            supplier_vat_id: invoiceDefaultsForm.supplier_vat_id.value.trim(),
+            supplier_phone: invoiceDefaultsForm.supplier_phone.value.trim(),
+            supplier_email: invoiceDefaultsForm.supplier_email.value.trim(),
+            supplier_bank_name: invoiceDefaultsForm.supplier_bank_name.value.trim(),
+            supplier_iban: invoiceDefaultsForm.supplier_iban.value.trim(),
+            supplier_bic: invoiceDefaultsForm.supplier_bic.value.trim(),
           },
         });
-        toast('Rechnungsdaten gespeichert.');
+        toast('Unternehmensdaten gespeichert.');
       } catch (error) {
         toast(error.message);
       }

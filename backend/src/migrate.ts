@@ -113,6 +113,12 @@ CREATE TABLE IF NOT EXISTS invoices (
   supplier_name TEXT,
   supplier_address TEXT,
   supplier_tax_id TEXT,
+  supplier_vat_id TEXT,
+  supplier_phone TEXT,
+  supplier_email TEXT,
+  supplier_bank_name TEXT,
+  supplier_iban TEXT,
+  supplier_bic TEXT,
   recipient_name TEXT,
   recipient_address TEXT,
   tax_rate NUMERIC(5, 2) NOT NULL DEFAULT 19,
@@ -338,6 +344,12 @@ ALTER TABLE invoices ADD COLUMN IF NOT EXISTS delivery_date DATE;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_name TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_address TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_tax_id TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_vat_id TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_phone TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_email TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_bank_name TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_iban TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_bic TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS recipient_name TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS recipient_address TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
