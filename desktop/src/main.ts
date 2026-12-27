@@ -354,6 +354,7 @@ $archive = ${archive}
 $currentExe = ${currentExe}
 $logFile = ${logFile}
 try {
+  Add-Content -Path $logFile -Value "Update-Installation gestartet: $archive"
   Start-Sleep -Seconds 2
   $installerPath = $archive
   if ($archive.ToLower().EndsWith('.zip')) {
@@ -364,14 +365,41 @@ try {
     if ($null -eq $installer) { throw 'Setup-Datei im Update-Archiv nicht gefunden.' }
     $installerPath = $installer.FullName
   }
-  Start-Process -FilePath $installerPath -ArgumentList '/S' -Wait
-  Start-Sleep -Seconds 2
+  Add-Content -Path $logFile -Value "Starte Installer: $installerPath"
+  $process = Start-Process -FilePath $installerPath -ArgumentList '/S' -Wait -PassThru
+  Add-Content -Path $logFile -Value "Installer-Exitcode: $($process.ExitCode)"
+  if ($process.ExitCode -ne 0) {
+    Add-Content -Path $logFile -Value 'Erneuter Versuch mit Administratorrechten.'
+    $process = Start-Process -FilePath $installerPath -ArgumentList '/S' -Verb RunAs -Wait -PassThru
+    Add-Content -Path $logFile -Value "Zweiter Installer-Exitcode: $($process.ExitCode)"
+    if ($process.ExitCode -ne 0) { throw "Installer fehlgeschlagen (Exitcode $($process.ExitCode))." }
+  }
+  Start-Sleep -Seconds 3
   $candidates = @()
-  if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'PflegERP\\PflegERP.exe' }
-  if (${programFilesX86}) { $candidates += Join-Path ${programFilesX86} 'PflegERP\\PflegERP.exe' }
-  if ($env:LOCALAPPDATA) { $candidates += Join-Path $env:LOCALAPPDATA 'Programs\\PflegERP\\PflegERP.exe' }
-  $appPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-  if ($appPath -and -not (Get-Process -Name 'PflegERP' -ErrorAction SilentlyContinue)) {
+  foreach ($base in @($env:ProgramFiles, ${programFilesX86}, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
+    if ($base) {
+      $directory = Join-Path $base 'PflegERP'
+      $executable = Join-Path $directory 'PflegERP.exe'
+      if (Test-Path $executable) { $candidates += $executable }
+    }
+  }
+  $uninstallPaths = @(
+    'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+    'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+  )
+  foreach ($path in $uninstallPaths) {
+    $entries = Get-ItemProperty $path -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'PflegERP' }
+    foreach ($entry in $entries) {
+      if ($entry.InstallLocation) {
+        $executable = Join-Path $entry.InstallLocation 'PflegERP.exe'
+        if (Test-Path $executable) { $candidates += $executable }
+      }
+    }
+  }
+  $appPath = $candidates | Select-Object -First 1
+  if (-not $appPath) { throw 'PflegERP.exe nach der Installation nicht gefunden.' }
+  if (-not (Get-Process -Name 'PflegERP' -ErrorAction SilentlyContinue)) {
+    Add-Content -Path $logFile -Value "Starte PflegERP: $appPath"
     Start-Process -FilePath $appPath
   }
 } catch {
@@ -390,7 +418,7 @@ ipcMain.handle('pflegerp:install-update', async () => {
     const scriptPath = path.join(app.getPath('temp'), `pflegerp-install-${Date.now()}.ps1`);
     fs.writeFileSync(scriptPath, updateInstallScript(target), 'utf8');
     await shutdownServer();
-    spawn('powershell', ['-NoProfile', '-WindowStyle', 'hidden', '-File', scriptPath], {
+    spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'hidden', '-File', scriptPath], {
       detached: true,
       stdio: 'ignore',
     }).unref();
