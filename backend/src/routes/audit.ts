@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../auth';
+import { requireAuth } from '../auth';
+import { requirePermission } from '../permissions';
 import { query } from '../db';
 import { asyncHandler } from '../http';
 
 export const auditRouter = Router();
 
-auditRouter.use(requireAuth, requireRole('GESCHAEFTSFUEHRUNG'));
+auditRouter.use(requireAuth, requirePermission('audit'));
 
 auditRouter.get(
   '/',

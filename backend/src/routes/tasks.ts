@@ -8,8 +8,9 @@ export const tasksRouter = Router();
 
 tasksRouter.use(requireAuth);
 
-const TASK_FIELDS = ['resident_id', 'title', 'description', 'due_date', 'status', 'repeat_interval', 'assigned_to'];
+const TASK_FIELDS = ['resident_id', 'title', 'description', 'due_date', 'status', 'priority', 'repeat_interval', 'assigned_to'];
 const TASK_STATUSES = ['OFFEN', 'ERLEDIGT'];
+const TASK_PRIORITIES = ['NIEDRIG', 'NORMAL', 'HOCH', 'DRINGEND'];
 const REPEAT_INTERVALS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
 const REPEAT_SQL_INTERVALS: Record<string, string> = {
   DAILY: '1 day',
@@ -25,6 +26,7 @@ interface TaskRow {
   description: string | null;
   due_date: Date | string | null;
   status: string;
+  priority: string;
   created_by: number | null;
   repeat_interval: string | null;
   assigned_to: number | null;
@@ -33,6 +35,12 @@ interface TaskRow {
 function validateRepeatInterval(value: unknown): void {
   if (value && !REPEAT_INTERVALS.includes(String(value))) {
     throw new HttpError(400, 'Ungültige Wiederholung.');
+  }
+}
+
+function validatePriority(value: unknown): void {
+  if (value !== undefined && !TASK_PRIORITIES.includes(String(value))) {
+    throw new HttpError(400, 'Ungültige Priorität.');
   }
 }
 
@@ -68,6 +76,7 @@ tasksRouter.post(
       throw new HttpError(400, 'Ungültiger Status.');
     }
     validateRepeatInterval(req.body.repeat_interval);
+    validatePriority(req.body.priority);
     const data = pick(req.body, TASK_FIELDS);
     data.created_by = res.locals.user.id;
     const keys = Object.keys(data);
@@ -88,6 +97,7 @@ tasksRouter.put(
       throw new HttpError(400, 'Ungültiger Status.');
     }
     validateRepeatInterval(req.body.repeat_interval);
+    validatePriority(req.body.priority);
     const id = Number(req.params.id);
     const existing = await queryOne<TaskRow>('SELECT * FROM tasks WHERE id = $1', [id]);
     if (!existing) throw new HttpError(404, 'Aufgabe nicht gefunden.');
@@ -103,9 +113,9 @@ tasksRouter.put(
       );
       if (next) {
         await query(
-          `INSERT INTO tasks (resident_id, title, description, due_date, status, created_by, repeat_interval, assigned_to)
-           VALUES ($1, $2, $3, $4, 'OFFEN', $5, $6, $7)`,
-          [existing.resident_id, existing.title, existing.description, next.next_due, existing.created_by, existing.repeat_interval, existing.assigned_to],
+          `INSERT INTO tasks (resident_id, title, description, due_date, status, priority, created_by, repeat_interval, assigned_to)
+           VALUES ($1, $2, $3, $4, 'OFFEN', $5, $6, $7, $8)`,
+          [existing.resident_id, existing.title, existing.description, next.next_due, existing.priority, existing.created_by, existing.repeat_interval, existing.assigned_to],
         );
         nextTaskCreated = true;
       }

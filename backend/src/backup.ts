@@ -52,8 +52,6 @@ export const BACKUP_TABLES = [
   'resident_history',
   'vital_signs',
   'absences',
-  'beds',
-  'meal_orders',
   'admission_checklist',
   'messages',
   'assets',

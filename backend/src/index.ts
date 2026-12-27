@@ -4,6 +4,8 @@ import { config } from './config';
 import { pool } from './db';
 import { HttpError } from './http';
 import { runMigrations } from './migrate';
+import { requireAuth } from './auth';
+import { authorizeRequest } from './permissions';
 import { authRouter } from './routes/auth';
 import { dashboardRouter } from './routes/dashboard';
 import { documentationRouter } from './routes/documentation';
@@ -22,8 +24,6 @@ import { usersRouter } from './routes/users';
 import { vitalSignsRouter } from './routes/vital-signs';
 import { absencesRouter } from './routes/absences';
 import { importRouter } from './routes/import';
-import { bedsRouter } from './routes/beds';
-import { mealsRouter } from './routes/meals';
 import { admissionRouter } from './routes/admission';
 import { searchRouter } from './routes/search';
 import {
@@ -34,6 +34,7 @@ import {
   messagesRouter,
   visitorsRouter,
 } from './routes/extras';
+import { rolesRouter } from './routes/roles';
 import { notesRouter } from './routes/notes';
 import { startAutoBackup } from './backup';
 
@@ -90,6 +91,7 @@ const desktopSrc = path.resolve(__dirname, '../../desktop/src');
 app.use('/app', express.static(desktopSrc));
 
 app.use('/api/auth', authRouter);
+app.use('/api', requireAuth, authorizeRequest);
 app.use('/api/users', usersRouter);
 app.use('/api/residents', residentsRouter);
 app.use('/api', staffRouter);
@@ -106,8 +108,6 @@ app.use('/api/updates', updatesRouter);
 app.use('/api/vital-signs', vitalSignsRouter);
 app.use('/api/absences', absencesRouter);
 app.use('/api/import', importRouter);
-app.use('/api/beds', bedsRouter);
-app.use('/api/meals', mealsRouter);
 app.use('/api/admission', admissionRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/assets', assetsRouter);
@@ -117,6 +117,7 @@ app.use('/api/messages', messagesRouter);
 app.use('/api/custom-fields', customFieldsRouter);
 app.use('/api/discharge', dischargeRouter);
 app.use('/api/notes', notesRouter);
+app.use('/api/roles', rolesRouter);
 app.use('/api/dashboard', dashboardRouter);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -7,7 +7,9 @@ const DEFAULT_PASSWORD = 'Admin123!';
 
 export async function seed(): Promise<void> {
   await runMigrations();
-  const existing = await queryOne('SELECT id FROM users LIMIT 1');
+  const existing = await queryOne<Record<string, unknown>>(
+    "SELECT id FROM users WHERE role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE') LIMIT 1",
+  );
   if (existing) {
     console.log('Es existieren bereits Benutzer – Seed wird übersprungen.');
     return;
@@ -19,9 +21,7 @@ export async function seed(): Promise<void> {
     `INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, 'GESCHAEFTSFUEHRUNG')`,
     [name, email, hashPassword(password)],
   );
-  console.log(`Administrator angelegt:`);
-  console.log(`  E-Mail:    ${email}`);
-  console.log(`  Passwort:  ${password}`);
+  console.log(`Administrator angelegt: ${email}`);
   if (!process.env.SEED_ADMIN_PASSWORD) {
     console.log('  Hinweis: Passwort nach der ersten Anmeldung in den Benutzereinstellungen ändern.');
   }

@@ -211,28 +211,21 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role TEXT NOT NULL,
+  permission TEXT NOT NULL,
+  allowed BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (role, permission)
+);
+
+CREATE TABLE IF NOT EXISTS invoice_counters (
+  year INTEGER PRIMARY KEY,
+  last_sequence INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS beds (
-  id SERIAL PRIMARY KEY,
-  room TEXT NOT NULL,
-  bed TEXT NOT NULL,
-  resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  UNIQUE (room, bed)
-);
-
-CREATE TABLE IF NOT EXISTS meal_orders (
-  id SERIAL PRIMARY KEY,
-  resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
-  meal_date DATE NOT NULL,
-  meal TEXT NOT NULL CHECK (meal IN ('FRUEHSTUECK', 'MITTAG', 'ABEND')),
-  note TEXT,
-  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  UNIQUE (resident_id, meal_date, meal)
 );
 
 CREATE TABLE IF NOT EXISTS admission_checklist (
@@ -326,7 +319,6 @@ CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id
 CREATE INDEX IF NOT EXISTS idx_qm_measures_goal ON qm_measures(goal_id);
 CREATE INDEX IF NOT EXISTS idx_qm_audit_items_audit ON qm_audit_items(audit_id);
 
-ALTER TABLE users ADD COLUMN IF NOT EXISTS resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS allergies TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
@@ -335,12 +327,16 @@ ALTER TABLE residents ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS vacation_days INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'NORMAL';
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_repeat_interval_check;
 ALTER TABLE tasks ADD CONSTRAINT tasks_repeat_interval_check CHECK (repeat_interval IS NULL OR repeat_interval IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'));
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_priority_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_priority_check CHECK (priority IN ('NIEDRIG', 'NORMAL', 'HOCH', 'DRINGEND'));
 CREATE INDEX IF NOT EXISTS idx_resident_history_resident ON resident_history(resident_id);
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE', 'KUNDE'));
-`;
+UPDATE users SET active = FALSE WHERE role NOT IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE');
+DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role NOT IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE')) NOT VALID;`;
 
 export async function runMigrations(): Promise<void> {
   await pool.query(SCHEMA_SQL);

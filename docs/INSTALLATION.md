@@ -2,7 +2,7 @@
 
 Fertige Versionen gibt es als **Komplett-ZIP oder Installer für Windows, Mac und Linux** auf der
 [Release-Seite](https://github.com/diePrinznrolle/PflegERP/releases) zum Einzel-Download
-(`PflegERP-Windows-Installer-2.1.1.zip`, `PflegERP-Mac-Installer-2.1.1.zip`, `PflegERP-Linux-Installer-2.1.1.zip` –
+(`PflegERP-Windows-Installer-2.2.zip`, `PflegERP-Mac-Installer-2.2.zip`, `PflegERP-Linux-Installer-2.2.zip` –
 die Version steht jeweils im Dateinamen).
 Die Mac-Version ist für Apple Silicon (M1 und neuer) gebaut.
 
@@ -18,8 +18,8 @@ brauchst du **kein Terminal** – ein Doppelklick genügt:
    (Internetverbindung nötig). Danach startet es die Desktop-Anwendung. Der Server inklusive Datenbank
    läuft **unsichtbar im Hintergrund** und wird automatisch beendet, wenn du die App schließt –
    es bleibt nur das Programmfenster (unter Windows ohne zusätzliches Terminalfenster).
-4. Beim Anmelden als Server-Adresse `http://localhost:3100` eintragen und mit
-   `admin@pflegerp.local` / `Admin123!` anmelden (Passwort später über *Benutzer & Rollen* ändern).
+4. Beim Anmelden als Server-Adresse `http://localhost:3100` eintragen und mit dem bei der
+   Ersteinrichtung gewählten Admin-Zugang anmelden (Passwort später über *Benutzer & Rechte* ändern).
 5. Zum Beenden einfach die Desktop-App schließen.
 
 Die Datenbankdaten liegen im Ordner `backend/data/` und bleiben bei jedem Start erhalten.
@@ -31,35 +31,35 @@ Die fertigen Installer für dein Betriebssystem stehen auf der
 auf deinem eigenen Gerät:
 
 **Windows**
-1. `PflegERP-Windows-Installer-2.1.1.zip` herunterladen und entpacken.
-2. `PflegERP Setup 2.1.1.exe` ausführen und den Installationsassistenten durchlaufen lassen.
+1. `PflegERP-Windows-Installer-2.2.zip` herunterladen und entpacken.
+2. `PflegERP Setup 2.2.0.exe` ausführen und den Installationsassistenten durchlaufen lassen.
 3. Die App startet den Server automatisch im Hintergrund; beim Schließen wird er beendet.
 
 **Mac (Apple Silicon M1 und neuer)**
-1. `PflegERP-Mac-Installer-2.1.1.zip` herunterladen und entpacken.
+1. `PflegERP-Mac-Installer-2.2.zip` herunterladen und entpacken.
 2. Die DMG-Datei öffnen und PflegERP in den Programme-Ordner ziehen.
 3. Beim ersten Start Rechtsklick → „Öffnen" (die App ist nicht zertifiziert).
 
 **Linux (64-Bit)**
-1. `PflegERP-Linux-Installer-2.1.1.zip` herunterladen und entpacken.
+1. `PflegERP-Linux-Installer-2.2.zip` herunterladen und entpacken.
 2. Die AppImage-Datei direkt ausführen.
 
 **Anmeldung nach der Installation**
 - Server-Adresse: `http://localhost:3100`
-- Admin: `admin@pflegerp.local` / `Admin123!` (Passwort später über *Benutzer & Rollen* ändern)
+- Admin-Zugang: mit dem bei der Ersteinrichtung gewählten Zugangkonto anmelden
 
 **Updates:** Bei einer installierten Windows-Version prüft PflegERP täglich auf neue Releases.
 Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
 downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
 
-**Neu in Version 2.1:** Papierkorb für Bewohner für 30 Tage, Backup-Erinnerung und Schalter für
-automatisches Backup, CSV-Exporte für Personal, Dienstplan, Vitalwerte, Dokumentation und
-Änderungshistorie, Vitalwerte-Statistik, Notfallkarte als PDF, erweiterte globale Suche sowie
-Warnungen bei doppelten Bettenzuordnungen und überschneidenden Schichten.
+**Neu in Version 2.2:** Aufgabenprioritäten, Rechteverwaltung, automatische Rechnungsnummern,
+Rechnungs-PDF, direkte Umschaltung bezahlt/unbezahlt, Steuersatz-Auswahl, Von/Bis-Uhrzeiten im
+Dienstplan, bessere Kalender-Symbole sowie UTF-8-CSV-Exporte für Excel. Raumplan und Essensplan
+für den ambulanten Pflegedienst wurden entfernt.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
-**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.1.1.zip`) wird im Abschnitt
+**Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.2.zip`) wird im Abschnitt
 „Schnellstart" oben beschrieben.
 
 ## Vollinstallation (Server im Netzwerk / Cloud)
@@ -137,13 +137,8 @@ npm run seed
 ```
 
 Das Datenbankschema wird automatisch angelegt. Der Admin-Benutzer wird nur erzeugt, wenn noch
-keine Benutzer existieren. Ohne `SEED_ADMIN_*`-Variablen lautet der Standard-Login:
-
-- **E-Mail:** `admin@pflegerp.local`
-- **Passwort:** `Admin123!`
-
-**Wichtig:** Dieses Standardpasswort nach der ersten Anmeldung über *Benutzer & Rollen*
-ändern!
+kein Benutzer mit einer Mitarbeiterrolle existiert. Ohne `SEED_ADMIN_*`-Variablen wird ein
+Standardzugang angelegt; bitte das Passwort nach der ersten Anmeldung über *Benutzer & Rechte* ändern.
 
 ### Server starten
 
@@ -186,8 +181,8 @@ Das fertige Installationspaket wird im Ordner `desktop/dist/` abgelegt:
 2. **Server-Adresse** eintragen, z. B. `http://localhost:3100` (lokaler Test) oder die
    Adresse des zentralen Servers, z. B. `https://pflegerp.ihre-einrichtung.de`.
 3. Mit dem Admin-Zugang anmelden.
-4. Unter *Benutzer & Rollen* weitere Benutzer anlegen (Rollen: Geschäftsführung, Verwaltung,
-   Pflegekraft) und das Standardpasswort ändern.
+4. Unter *Benutzer & Rechte* weitere Benutzer anlegen (Rollen: Geschäftsführung, Verwaltung,
+   Pflegekraft) und das initiale Passwort ändern.
 
 Die Server-Adresse wird beim Anmelden in der Desktop-Anwendung eingetragen.
 
@@ -195,14 +190,14 @@ Die Server-Adresse wird beim Anmelden in der Desktop-Anwendung eingetragen.
 
 | Modul | Inhalt |
 |---|---|
-| Dashboard | Kennzahlen: Bewohner, Personal, Schichten heute, offene Rechnungen, QM-Ziele |
-| Bewohnerakte | Stammdaten, Diagnosen, Notfallkontakte |
+| Dashboard | Kennzahlen: Patienten, Personal, Schichten heute, QM-Ziele; Finanzwerte nur für Geschäftsführung |
+| Patientenakte | Stammdaten, Diagnosen, Notfallkontakte |
 | Personal | Mitarbeiterstammdaten |
 | Dienstplan | Schichten mit Datum, Zeiten und Schichtart |
 | Dokumentation | Pflegeverläufe, Medikation, Hygiene, Beobachtungen – mit Vorlagen (Pflegeanamnese, Pflegebericht, Medikamentengabe, Hygienescheck, Wunddokumentation) |
 | Abrechnung | Rechnungen mit Positionen, Steuersatz, Status (Entwurf/Offen/Bezahlt/Storniert) |
 | Qualitätsmanagement | Qualitätsziele & Maßnahmen, Checklisten & Audits, Berichte |
-| Benutzer & Rollen | Benutzerverwaltung (nur Geschäftsführung) |
+| Benutzer & Rechte | Benutzerverwaltung und einstellbare Rollenberechtigungen |
 
 ## 4. Datenschutz & Betrieb
 
