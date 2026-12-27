@@ -391,7 +391,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '2.1';
+const APP_VERSION = '2.1.1';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -614,16 +614,9 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'Papierkorb für Bewohner für 30 Tage',
-  'Automatisches Backup mit Schalter, Erinnerungsanzeige und selective Wiederherstellung',
-  'CSV-Exporte für Personal, Dienstplan, Vitalwerte, Dokumentation und Änderungshistorie',
-  'Vitalwerte-Statistik und separate Notfallkarte als PDF',
-  'Erweiterte globale Suche inklusive Rechnungen, Dateinamen und Dokumentationsinhalten',
-  'Warnungen bei doppelten Bettenzuordnungen und überschneidenden Schichten',
-  'Update-Hinweise mit Anleitung und Link für ZIP-/Ordner-Start',
-  'Backup-Speicherort außerhalb des Programmordners',
-  'Notfalldaten, Vitalwerte und Änderungshistorie in der Bewohnerakte',
-  'Berichte, Mahnungen und Wochenbericht als PDF',
+  'Windows-Update-Installation korrigiert',
+  'PflegERP wird nach der Installation automatisch neu gestartet',
+  'Fehler bei der Update-Installation werden protokolliert',
 ];
 
 function showWhatsNewIfNeeded() {
