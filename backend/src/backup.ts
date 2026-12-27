@@ -65,9 +65,9 @@ export const BACKUP_TABLES = [
 const DATE_COLUMNS: Record<string, string[]> = {
   residents: ['birth_date', 'admission_date'],
   staff: ['hire_date'],
-  shifts: ['shift_date'],
+  shifts: ['shift_date', 'end_date'],
   documentation_entries: ['entry_date'],
-  invoices: ['issue_date', 'due_date'],
+  invoices: ['issue_date', 'due_date', 'delivery_date'],
   qm_goals: ['target_date'],
   qm_measures: ['due_date'],
   qm_audits: ['audit_date'],

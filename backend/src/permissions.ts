@@ -173,6 +173,14 @@ export function authorizeRequest(req: Request, res: Response, next: NextFunction
     next();
     return;
   }
+  if (path === '/api/invoices/defaults') {
+    if (!hasPermission(user, 'invoices') && !hasPermission(user, 'settings')) {
+      next(new HttpError(403, 'Keine Berechtigung für diese Aktion.'));
+      return;
+    }
+    next();
+    return;
+  }
   if (path === '/api/users' && req.method === 'GET') {
     next();
     return;
