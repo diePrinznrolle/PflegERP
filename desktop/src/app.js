@@ -490,7 +490,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '2.2';
+const APP_VERSION = '2.3';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -713,20 +713,14 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'Aufgaben mit einstellbaren Prioritäten',
-  'Raumplan und Essensplan für den ambulanten Pflegedienst entfernt',
-  'Rechteverwaltung für Geschäftsführung, Verwaltung und Pflegekraft',
-  'Automatische Rechnungsnummern, Rechnungs-PDF und Sofort-Umschaltung bezahlt/unbezahlt',
-  'Steuersatz-Auswahl mit der Möglichkeit eigener Sätze',
-  'Kalender- und Feldsymbole in beiden Farbmodi gut sichtbar',
-  'Pflegedokumentation und Von/Bis-Zeiten im Dienstplan korrigiert',
-  'CSV-Exporte als UTF-8 mit BOM für Excel',
-  'Externe Bewohner- und Angehörigen-Zugänge entfernt',
-  'Finanzkennzahlen im Dashboard nur für die Geschäftsführung',
+  'Rechnungen mit vollständigen Pflichtangaben nach § 14 Abs. 4 UStG',
+  'Rechnungs-PDF mit Absender, Empfänger, Leistungsdatum und Steuerbetrag',
+  'Automatische Übernahme der Absenderdaten und Bewohnerdaten',
   'Aufgaben sortieren und Priorität direkt ändern',
   'Anhänge umbenennen und Vorschau korrigiert',
   'Schichten mit Von-/Bis-Datum',
   'Berichte, Steuersatz-Dropdown und Dialog-Overlay korrigiert',
+  'Kalender- und Feldsymbole in beiden Farbmodi gut sichtbar',
 ];
 
 function showWhatsNewIfNeeded() {
@@ -2647,8 +2641,14 @@ async function invoiceFields() {
       type: 'select',
       options: [{ value: '', label: '– keine Zuordnung –' }, ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` }))],
     },
+    { name: 'supplier_name', label: 'Leistender Unternehmer (Name)', required: true },
+    { name: 'supplier_address', label: 'Anschrift des leistenden Unternehmers', type: 'textarea', required: true },
+    { name: 'supplier_tax_id', label: 'Steuernummer oder USt-IdNr.', required: true },
+    { name: 'recipient_name', label: 'Leistungsempfänger (Name)' },
+    { name: 'recipient_address', label: 'Anschrift des Leistungsempfängers', type: 'textarea' },
     { name: 'invoice_number', label: 'Rechnungsnummer (automatisch)', readonly: true },
     { name: 'issue_date', label: 'Ausstellungsdatum', type: 'date', required: true },
+    { name: 'delivery_date', label: 'Tag der Lieferung oder Leistung', type: 'date', required: true },
     { name: 'due_date', label: 'Fälligkeitsdatum', type: 'date', required: true },
     {
       name: 'tax_rate',
@@ -2718,14 +2718,27 @@ async function renderInvoices() {
   };
   document.querySelector('#btn-add').onclick = async () => {
     try {
-      const next = await api('/api/invoices/next-number');
+      const [next, defaults] = await Promise.all([
+        api('/api/invoices/next-number'),
+        api('/api/invoices/defaults').catch(() => ({})),
+      ]);
       await formModal(
         'Neue Rechnung',
         invoiceFields,
-        { invoice_number: next.invoice_number, issue_date: today(), due_date: today(), tax_rate: 19, status: 'OFFEN' },
+        {
+          invoice_number: next.invoice_number,
+          issue_date: today(),
+          delivery_date: today(),
+          due_date: today(),
+          tax_rate: 19,
+          status: 'OFFEN',
+          supplier_name: defaults.supplier_name || '',
+          supplier_address: defaults.supplier_address || '',
+          supplier_tax_id: defaults.supplier_tax_id || '',
+        },
         async (data, form) => {
           if (data.tax_rate === null) data.tax_rate = 19;
-          await api('/api/invoices', { method: 'POST', body: { ...data, items: collectInvoiceItems(form) } });
+          await api('/api/invoices', { method: 'POST', body: { ...data, legal_required: true, items: collectInvoiceItems(form) } });
           toast('Rechnung angelegt.');
           navigate('invoices');
         },
@@ -2740,14 +2753,23 @@ async function renderInvoices() {
   };
   bindActions(rows, {
     onEdit: async (row) => {
-      const detail = await api(`/api/invoices/${row.id}`);
+      const [detail, defaults] = await Promise.all([
+        api(`/api/invoices/${row.id}`),
+        api('/api/invoices/defaults').catch(() => ({})),
+      ]);
       formModal(
         `Rechnung ${row.invoice_number}`,
         invoiceFields,
-        detail,
+        {
+          ...detail,
+          delivery_date: detail.delivery_date || detail.issue_date || '',
+          supplier_name: detail.supplier_name || defaults.supplier_name || '',
+          supplier_address: detail.supplier_address || defaults.supplier_address || '',
+          supplier_tax_id: detail.supplier_tax_id || defaults.supplier_tax_id || '',
+        },
         async (data, form) => {
           if (data.tax_rate === null) data.tax_rate = 19;
-          await api(`/api/invoices/${row.id}`, { method: 'PUT', body: { ...data, items: collectInvoiceItems(form) } });
+          await api(`/api/invoices/${row.id}`, { method: 'PUT', body: { ...data, legal_required: true, items: collectInvoiceItems(form) } });
           toast('Änderungen gespeichert.');
           navigate('invoices');
         },
@@ -3243,6 +3265,7 @@ async function renderSettings() {
   const canManageSettings = hasPermission('settings');
   const backups = canManageSettings ? await api('/api/backup/list').catch(() => []) : [];
   const backupDir = canManageSettings ? await api('/api/settings/backup-dir').catch(() => ({ backup_dir: '' })) : { backup_dir: '' };
+  const invoiceDefaults = canManageSettings ? await api('/api/invoices/defaults').catch(() => ({})) : {};
   const backupStatus = canManageSettings
     ? await api('/api/backup/status').catch(() => ({ auto_enabled: true, reminder: false, last_backup_at: null }))
     : { auto_enabled: true, reminder: false, last_backup_at: null };
@@ -3264,6 +3287,14 @@ async function renderSettings() {
     <button type="button" class="secondary" id="btn-check-updates">Updates prüfen</button>
     ${canManageSettings ? `
     <hr />
+    <h3>Rechnungsdaten</h3>
+    <p class="subtitle">Diese Angaben werden bei neuen Rechnungen automatisch übernommen und auf der Rechnung als leistender Unternehmer ausgewiesen.</p>
+    <form id="invoice-defaults-form" style="max-width:520px">
+      <label>Name des leistenden Unternehmers<input name="supplier_name" type="text" value="${esc(invoiceDefaults.supplier_name)}" required /></label>
+      <label>Anschrift<textarea name="supplier_address" required>${esc(invoiceDefaults.supplier_address)}</textarea></label>
+      <label>Steuernummer oder USt-IdNr.<input name="supplier_tax_id" type="text" value="${esc(invoiceDefaults.supplier_tax_id)}" required /></label>
+      <button type="submit" class="primary">Rechnungsdaten speichern</button>
+    </form>
     <h3>Datensicherung</h3>
     <label class="checkbox-label"><input type="checkbox" id="auto-backup-toggle" ${backupStatus.auto_enabled ? 'checked' : ''} /> Automatisches Backup</label>
     <p class="subtitle">Letztes Backup: ${backupStatus.last_backup_at ? esc(new Date(backupStatus.last_backup_at).toLocaleString('de-DE')) : 'noch keins'}</p>
@@ -3314,6 +3345,26 @@ async function renderSettings() {
       toast(error.message);
     }
   };
+
+  const invoiceDefaultsForm = document.querySelector('#invoice-defaults-form');
+  if (invoiceDefaultsForm) {
+    invoiceDefaultsForm.onsubmit = async (event) => {
+      event.preventDefault();
+      try {
+        await api('/api/invoices/defaults', {
+          method: 'PUT',
+          body: {
+            supplier_name: invoiceDefaultsForm.supplier_name.value.trim(),
+            supplier_address: invoiceDefaultsForm.supplier_address.value.trim(),
+            supplier_tax_id: invoiceDefaultsForm.supplier_tax_id.value.trim(),
+          },
+        });
+        toast('Rechnungsdaten gespeichert.');
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  }
 
   const backupDirForm = document.querySelector('#backup-dir-form');
   if (backupDirForm) {

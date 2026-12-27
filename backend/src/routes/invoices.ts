@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { PoolClient } from 'pg';
 import { requireAuth } from '../auth';
+import { requirePermission } from '../permissions';
+import { getSetting, setSetting } from '../settings';
 import { pool, query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick } from '../util';
@@ -12,7 +14,20 @@ export const invoicesRouter = Router();
 
 invoicesRouter.use(requireAuth);
 
-const INVOICE_FIELDS = ['resident_id', 'issue_date', 'due_date', 'tax_rate', 'status', 'notes'];
+const INVOICE_FIELDS = [
+  'resident_id',
+  'issue_date',
+  'due_date',
+  'delivery_date',
+  'supplier_name',
+  'supplier_address',
+  'supplier_tax_id',
+  'recipient_name',
+  'recipient_address',
+  'tax_rate',
+  'status',
+  'notes',
+];
 const INVOICE_STATUSES = ['ENTWURF', 'OFFEN', 'BEZAHLT', 'STORNIERT'];
 
 const AMOUNT_SQL = `
@@ -35,7 +50,34 @@ async function insertItems(client: PoolClient, invoiceId: number, items: Invoice
   }
 }
 
-function validateInvoice(data: Record<string, unknown>): void {
+const INVOICE_DEFAULT_KEYS = ['supplier_name', 'supplier_address', 'supplier_tax_id'] as const;
+
+function isMissing(value: unknown): boolean {
+  return value === undefined || value === null || String(value).trim() === '';
+}
+
+async function completeInvoiceData(client: PoolClient, data: Record<string, unknown>): Promise<Record<string, unknown>> {
+  for (const key of INVOICE_DEFAULT_KEYS) {
+    if (!isMissing(data[key])) continue;
+    const value = await getSetting(`invoice_${key}`);
+    if (value) data[key] = value;
+  }
+  if (data.resident_id) {
+    const result = await client.query<{ first_name: string; last_name: string; address: string | null }>(
+      'SELECT first_name, last_name, address FROM residents WHERE id = $1',
+      [Number(data.resident_id)],
+    );
+    const resident = result.rows[0];
+    if (resident) {
+      if (isMissing(data.recipient_name)) data.recipient_name = `${resident.last_name}, ${resident.first_name}`;
+      if (isMissing(data.recipient_address) && resident.address) data.recipient_address = resident.address;
+    }
+  }
+  if (isMissing(data.delivery_date) && !isMissing(data.issue_date)) data.delivery_date = data.issue_date;
+  return data;
+}
+
+function validateInvoice(data: Record<string, unknown>, requireLegal = false): void {
   if (data.status !== undefined && !INVOICE_STATUSES.includes(String(data.status))) {
     throw new HttpError(400, 'Ungültiger Rechnungsstatus.');
   }
@@ -43,6 +85,28 @@ function validateInvoice(data: Record<string, unknown>): void {
     const taxRate = Number(data.tax_rate);
     if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
       throw new HttpError(400, 'Der Steuersatz muss zwischen 0 und 100 liegen.');
+    }
+  }
+  if (!requireLegal) return;
+  const labels: Record<string, string> = {
+    supplier_name: 'Name des leistenden Unternehmers',
+    supplier_address: 'Anschrift des leistenden Unternehmers',
+    supplier_tax_id: 'Steuernummer oder USt-IdNr.',
+    recipient_name: 'Name des Leistungsempfängers',
+    recipient_address: 'Anschrift des Leistungsempfängers',
+    delivery_date: 'Tag der Lieferung oder Leistung',
+  };
+  for (const [key, label] of Object.entries(labels)) {
+    if (isMissing(data[key])) throw new HttpError(400, `Pflichtangabe nach § 14 Abs. 4 UStG fehlt: ${label}.`);
+  }
+}
+
+function validateInvoiceItems(items: InvoiceItemInput[], requireLegal: boolean): void {
+  if (!requireLegal) return;
+  if (items.length === 0) throw new HttpError(400, 'Mindestens eine Leistung mit Menge und Bezeichnung ist erforderlich.');
+  for (const item of items) {
+    if (isMissing(item.description) || Number(item.quantity ?? 1) <= 0) {
+      throw new HttpError(400, 'Jede Position benötigt eine Bezeichnung und eine gültige Menge.');
     }
   }
 }
@@ -86,22 +150,50 @@ async function getInvoice(id: number): Promise<Row> {
   return invoice;
 }
 
+function invoiceAddress(value: unknown): string {
+  return htmlEsc(value || '–').replace(/\n/g, '<br />');
+}
+
 async function invoiceDocument(invoice: Row, items: Row[], dunning: boolean): Promise<string> {
   const title = dunning ? `Mahnung ${invoice.invoice_number}` : `Rechnung ${invoice.invoice_number}`;
+  const amountNet = Number(invoice.amount_net || 0);
+  const amountGross = Number(invoice.amount_gross || 0);
+  const amountTax = amountGross - amountNet;
+  const recipientName = invoice.recipient_name || (invoice.resident_last_name ? `${invoice.resident_last_name}, ${invoice.resident_first_name}` : '');
+  const recipientAddress = invoice.recipient_address || '';
   const rows = items.map((item) => [
     item.description,
     item.quantity,
     `${Number(item.unit_price).toFixed(2)} €`,
     `${(Number(item.quantity) * Number(item.unit_price)).toFixed(2)} €`,
   ]);
+  const missing: string[] = [];
+  if (!invoice.supplier_name) missing.push('Name des leistenden Unternehmers');
+  if (!invoice.supplier_address) missing.push('Anschrift des leistenden Unternehmers');
+  if (!invoice.supplier_tax_id) missing.push('Steuernummer oder USt-IdNr.');
+  if (!recipientName) missing.push('Name des Leistungsempfängers');
+  if (!recipientAddress) missing.push('Anschrift des Leistungsempfängers');
+  if (!invoice.delivery_date) missing.push('Tag der Lieferung oder Leistung');
   const body = `
     <h1>${htmlEsc(title)}</h1>
-    <p>Rechnung vom ${formatDate(invoice.issue_date)}, fällig am ${formatDate(invoice.due_date)}</p>
-    <p><strong>Debitor:</strong> ${invoice.resident_last_name ? htmlEsc(`${invoice.resident_last_name}, ${invoice.resident_first_name}`) : '–'}</p>
-    ${tableHtml(['Position', 'Menge', 'Einzelpreis', 'Gesamt'], rows)}
-    <p><strong>Netto:</strong> ${Number(invoice.amount_net || 0).toFixed(2)} €<br />
+    <div class="invoice-parties">
+      <p><strong>Leistender Unternehmer:</strong><br />
+      ${invoiceAddress(invoice.supplier_name)}<br />
+      ${invoiceAddress(invoice.supplier_address)}<br />
+      Steuernummer/USt-IdNr.: ${invoiceAddress(invoice.supplier_tax_id)}</p>
+      <p><strong>Leistungsempfänger:</strong><br />
+      ${invoiceAddress(recipientName || '–')}${recipientAddress ? `<br />${invoiceAddress(recipientAddress)}` : ''}</p>
+    </div>
+    <p><strong>Rechnungsnummer:</strong> ${htmlEsc(invoice.invoice_number)}<br />
+    <strong>Ausstellungsdatum:</strong> ${formatDate(invoice.issue_date)}<br />
+    <strong>Tag der Lieferung oder Leistung:</strong> ${formatDate(invoice.delivery_date)}<br />
+    <strong>Fällig am:</strong> ${formatDate(invoice.due_date)}</p>
+    ${tableHtml(['Leistung', 'Menge', 'Einzelpreis', 'Netto'], rows)}
+    <p><strong>Netto (nach Steuersatz):</strong> ${amountNet.toFixed(2)} €<br />
     <strong>Steuersatz:</strong> ${Number(invoice.tax_rate || 0).toFixed(2)} %<br />
-    <strong>Bruttobetrag:</strong> ${Number(invoice.amount_gross || 0).toFixed(2)} €</p>
+    <strong>Steuerbetrag:</strong> ${amountTax.toFixed(2)} €<br />
+    <strong>Bruttobetrag:</strong> ${amountGross.toFixed(2)} €</p>
+    ${missing.length ? `<p><strong>Hinweis:</strong> Beim Bearbeiten fehlen noch: ${htmlEsc(missing.join(', '))}.</p>` : ''}
     ${dunning ? '<p>Bitte überweisen Sie den offenen Betrag bis zum genannten Fälligkeitsdatum.</p>' : '<p>Vielen Dank für Ihre Zahlung.</p>'}
   `;
   return printLayout(title, body);
@@ -122,6 +214,26 @@ invoicesRouter.get(
     } finally {
       client.release();
     }
+  }),
+);
+
+invoicesRouter.get(
+  '/defaults',
+  asyncHandler(async (_req, res) => {
+    const defaults: Record<string, string> = {};
+    for (const key of INVOICE_DEFAULT_KEYS) defaults[key] = (await getSetting(`invoice_${key}`)) || '';
+    res.json(defaults);
+  }),
+);
+
+invoicesRouter.put(
+  '/defaults',
+  requirePermission('settings'),
+  asyncHandler(async (req, res) => {
+    for (const key of INVOICE_DEFAULT_KEYS) {
+      await setSetting(`invoice_${key}`, String(req.body?.[key] ?? '').trim());
+    }
+    res.json({ ok: true });
   }),
 );
 
@@ -180,7 +292,9 @@ invoicesRouter.post(
     try {
       await client.query('BEGIN');
       const data = pick(req.body, INVOICE_FIELDS);
-      validateInvoice(data);
+      await completeInvoiceData(client, data);
+      validateInvoice(data, req.body.legal_required === true);
+      validateInvoiceItems(items, req.body.legal_required === true);
       data.invoice_number = await nextInvoiceNumber(client, new Date().getFullYear(), true);
       const keys = Object.keys(data);
       const result = await client.query(
@@ -210,8 +324,22 @@ invoicesRouter.put(
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const existingResult = await client.query('SELECT * FROM invoices WHERE id = $1', [id]);
+      const existing = existingResult.rows[0];
+      if (!existing) throw new HttpError(404, 'Rechnung nicht gefunden.');
       const data = pick(req.body, INVOICE_FIELDS);
-      validateInvoice(data);
+      if (req.body.legal_required === true) {
+        const merged = { ...existing, ...data };
+        await completeInvoiceData(client, merged);
+        validateInvoice(merged, true);
+        const itemsToValidate = items ?? (await client.query('SELECT description, quantity FROM invoice_items WHERE invoice_id = $1', [id])).rows;
+        validateInvoiceItems(itemsToValidate, true);
+        for (const key of INVOICE_FIELDS) {
+          if (key in merged && merged[key] !== data[key]) data[key] = merged[key];
+        }
+      } else {
+        validateInvoice(data);
+      }
       let updated = false;
       if (Object.keys(data).length > 0) {
         const sets = Object.keys(data)

@@ -109,6 +109,12 @@ CREATE TABLE IF NOT EXISTS invoices (
   invoice_number TEXT NOT NULL UNIQUE,
   issue_date DATE NOT NULL,
   due_date DATE NOT NULL,
+  delivery_date DATE,
+  supplier_name TEXT,
+  supplier_address TEXT,
+  supplier_tax_id TEXT,
+  recipient_name TEXT,
+  recipient_address TEXT,
   tax_rate NUMERIC(5, 2) NOT NULL DEFAULT 19,
   status TEXT NOT NULL DEFAULT 'OFFEN' CHECK (status IN ('ENTWURF', 'OFFEN', 'BEZAHLT', 'STORNIERT')),
   notes TEXT,
@@ -328,6 +334,12 @@ ALTER TABLE residents ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS vacation_days INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE shifts ADD COLUMN IF NOT EXISTS end_date DATE;
 UPDATE shifts SET end_date = shift_date WHERE end_date IS NULL;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS delivery_date DATE;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_name TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_address TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_tax_id TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS recipient_name TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS recipient_address TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS repeat_interval TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'NORMAL';

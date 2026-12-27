@@ -48,6 +48,7 @@ export function printLayout(title: string, body: string): string {
   th, td { border: 1px solid #999; padding: 6px; text-align: left; vertical-align: top; }
   th { background: #eee; }
   .emergency { border: 2px solid #b00020; background: #fff5f5; padding: 12px; margin: 12px 0; }
+  .invoice-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 16px 0; }
   .muted { color: #555; }
   @page { margin: 16mm; }
 </style>
