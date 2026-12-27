@@ -59,6 +59,9 @@ Aufgaben sortieren und Priorität direkt ändern, Anhänge umbenennen und Vorsch
 Schichten mit Von-/Bis-Datum, bessere Berichte, sichtbare Kalender-Symbole und korrigiertes
 Dialog-Overlay.
 
+Die Absenderdaten für Rechnungen pflegst du unter *Einstellungen → Rechnungsdaten*. Bei einer neuen
+Rechnung werden Name, Anschrift und Steuernummer oder USt-IdNr. automatisch übernommen.
+
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
 **Alternative ohne Installer:** Das Komplett-Paket (`PflegERP-Komplett-2.3.zip`) wird im Abschnitt
