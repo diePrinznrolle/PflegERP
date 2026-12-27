@@ -2,7 +2,8 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PoolClient } from 'pg';
-import { requireAuth, requireRole } from '../auth';
+import { requireAuth } from '../auth';
+import { requirePermission } from '../permissions';
 import {
   BACKUP_TABLES,
   createBackupData,
@@ -276,7 +277,7 @@ exportRouter.get(
 exportRouter.get(
   '/export/audit.csv',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('audit'),
   asyncHandler(async (_req, res) => {
     const rows = await query('SELECT user_name, method, path, created_at FROM audit_log ORDER BY id DESC');
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -294,7 +295,7 @@ exportRouter.get(
 exportRouter.get(
   '/backup',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (_req, res) => {
     res.json(await createBackupData());
   }),
@@ -303,7 +304,7 @@ exportRouter.get(
 exportRouter.get(
   '/backup/list',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (_req, res) => {
     res.json(await listBackups());
   }),
@@ -312,7 +313,7 @@ exportRouter.get(
 exportRouter.get(
   '/backup/status',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (_req, res) => {
     res.json(await getBackupStatus());
   }),
@@ -321,7 +322,7 @@ exportRouter.get(
 exportRouter.put(
   '/settings/auto-backup',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (req, res) => {
     const enabled = req.body?.enabled === true;
     await setAutoBackupEnabled(enabled);
@@ -332,7 +333,7 @@ exportRouter.put(
 exportRouter.get(
   '/backup/file/:name',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (req, res) => {
     const name = String(req.params.name);
     if (!/^pflegerp-backup-[\d-]+\.json$/.test(name)) throw new HttpError(400, 'Ungültiger Dateiname.');
@@ -345,7 +346,7 @@ exportRouter.get(
 exportRouter.get(
   '/settings/backup-dir',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (_req, res) => {
     res.json({ backup_dir: await getBackupDir() });
   }),
@@ -354,7 +355,7 @@ exportRouter.get(
 exportRouter.put(
   '/settings/backup-dir',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (req, res) => {
     const dir = String(req.body?.backup_dir ?? '').trim();
     if (!dir) throw new HttpError(400, 'Bitte einen Ordner angeben.');
@@ -388,9 +389,7 @@ const DELETE_ORDER = [
   'absences',
   'staff',
   'vital_signs',
-  'meal_orders',
   'admission_checklist',
-  'beds',
   'messages',
   'assets',
   'visitors',
@@ -423,8 +422,6 @@ const INSERT_ORDER = [
   'audit_log',
   'vital_signs',
   'absences',
-  'beds',
-  'meal_orders',
   'admission_checklist',
   'messages',
   'assets',
@@ -471,7 +468,7 @@ async function restoreBackup(data: Record<string, unknown[]>): Promise<void> {
 exportRouter.post(
   '/backup/restore',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (req, res) => {
     const data = req.body?.data;
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -487,7 +484,7 @@ const SELECTABLE_TABLES = new Set<string>([...BACKUP_TABLES, 'attachments']);
 exportRouter.post(
   '/backup/restore-selected',
   requireAuth,
-  requireRole('GESCHAEFTSFUEHRUNG'),
+  requirePermission('settings'),
   asyncHandler(async (req, res) => {
     const data = req.body?.data;
     const tables = req.body?.tables;

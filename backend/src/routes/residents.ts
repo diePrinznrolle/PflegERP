@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireRole, SessionUser } from '../auth';
+import { requireAuth, requireRole } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
@@ -10,15 +10,6 @@ import { withVitalFlags } from '../vital';
 export const residentsRouter = Router();
 
 residentsRouter.use(requireAuth);
-
-residentsRouter.use((req, res, next) => {
-  const user = res.locals.user as SessionUser;
-  if (user.role !== 'KUNDE') return next();
-  if (req.method !== 'GET') return next(new HttpError(403, 'Keine Berechtigung.'));
-  if (!user.resident_id) return next(new HttpError(403, 'Kein Bewohner zugewiesen.'));
-  req.query.resident_id = String(user.resident_id);
-  next();
-});
 
 const FIELDS = [
   'first_name',
@@ -48,12 +39,6 @@ const REQUIRED_FIELDS: Array<[string, string]> = [
   ['admission_date', 'Aufnahmedatum'],
   ['allergies', 'Allergien (oder „keine“)'],
 ];
-
-function assertResidentAccess(user: SessionUser, id: number): void {
-  if (user.role === 'KUNDE' && id !== user.resident_id) {
-    throw new HttpError(404, 'Bewohner/in nicht gefunden.');
-  }
-}
 
 async function getResident(id: number) {
   const resident = await queryOne('SELECT * FROM residents WHERE id = $1', [id]);
@@ -128,8 +113,6 @@ residentsRouter.get(
   '/:id/export',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const user = res.locals.user as SessionUser;
-    assertResidentAccess(user, id);
     const resident = await getResident(id);
     const [vitals, entries, history, tasks, attachments, invoices] = await Promise.all([
       query('SELECT * FROM vital_signs WHERE resident_id = $1 ORDER BY measured_at DESC, id DESC', [id]),
@@ -175,7 +158,6 @@ residentsRouter.get(
   '/:id/history',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    assertResidentAccess(res.locals.user as SessionUser, id);
     await getResident(id);
     res.json(await query('SELECT * FROM resident_history WHERE resident_id = $1 ORDER BY id DESC', [id]));
   }),
@@ -185,7 +167,6 @@ residentsRouter.get(
   '/:id/completeness',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    assertResidentAccess(res.locals.user as SessionUser, id);
     const resident = await getResident(id);
     const missing = REQUIRED_FIELDS.filter(([key]) => {
       const value = resident[key];
@@ -199,7 +180,6 @@ residentsRouter.get(
   '/:id/emergency-card',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    assertResidentAccess(res.locals.user as SessionUser, id);
     const resident = await getResident(id);
     const name = `${resident.last_name}, ${resident.first_name}`;
     const rows = [
@@ -225,7 +205,6 @@ residentsRouter.get(
   '/:id/print',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    assertResidentAccess(res.locals.user as SessionUser, id);
     const resident = await getResident(id);
     const [vitals, entries, history] = await Promise.all([
       query('SELECT * FROM vital_signs WHERE resident_id = $1 ORDER BY measured_at, id', [id]),
@@ -300,7 +279,6 @@ residentsRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    assertResidentAccess(res.locals.user as SessionUser, id);
     res.json(await getResident(id));
   }),
 );

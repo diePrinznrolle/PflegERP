@@ -4,6 +4,7 @@ import { config } from '../config';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { generateToken, hashPassword, verifyPassword } from '../security';
+import { getRolePermissions, ROLE_KEYS, RoleKey } from '../permissions';
 
 export const authRouter = Router();
 
@@ -27,6 +28,9 @@ authRouter.post(
     if (!user || !user.active || !verifyPassword(req.body.password, user.password_hash)) {
       throw new HttpError(401, 'E-Mail oder Passwort falsch.');
     }
+    if (!ROLE_KEYS.includes(user.role as RoleKey)) {
+      throw new HttpError(403, 'Diese Rolle hat keinen Zugang zu PflegERP.');
+    }
     const token = generateToken();
     const expiresAt = new Date(Date.now() + config.sessionDurationHours * 3600 * 1000);
     await query('INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, $3)', [
@@ -42,6 +46,7 @@ authRouter.post(
         email: user.email,
         role: user.role,
         must_change_password: user.must_change_password,
+        permissions: await getRolePermissions(user.role),
       },
     });
   }),

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import nodemailer from 'nodemailer';
-import { requireAuth, requireRole } from '../auth';
+import { requireAuth, requireRole, SessionUser } from '../auth';
 import { query } from '../db';
 import { asyncHandler } from '../http';
 
@@ -10,21 +10,25 @@ notificationsRouter.get(
   '/',
   requireAuth,
   asyncHandler(async (_req, res) => {
+    const user = res.locals.user as SessionUser;
+    const isManagement = user.role === 'GESCHAEFTSFUEHRUNG';
     const [dueTasks, overdueInvoices] = await Promise.all([
       query(
-        `SELECT t.id, t.title, TO_CHAR(t.due_date, 'DD.MM.YYYY') AS due_date, t.status,
+        `SELECT t.id, t.title, TO_CHAR(t.due_date, 'DD.MM.YYYY') AS due_date, t.status, t.priority,
                 r.first_name AS resident_first_name, r.last_name AS resident_last_name
          FROM tasks t LEFT JOIN residents r ON r.id = t.resident_id
          WHERE t.status = 'OFFEN' AND t.due_date <= CURRENT_DATE
          ORDER BY t.due_date`,
       ),
-      query(
-        `SELECT i.id, i.invoice_number, TO_CHAR(i.due_date, 'DD.MM.YYYY') AS due_date, i.status,
-                COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-         FROM invoices i
-         WHERE i.status = 'OFFEN' AND i.due_date < CURRENT_DATE
-         ORDER BY i.due_date`,
-      ),
+      isManagement
+        ? query(
+            `SELECT i.id, i.invoice_number, TO_CHAR(i.due_date, 'DD.MM.YYYY') AS due_date, i.status,
+                    COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
+             FROM invoices i
+             WHERE i.status = 'OFFEN' AND i.due_date < CURRENT_DATE
+             ORDER BY i.due_date`,
+          )
+        : Promise.resolve([]),
     ]);
     res.json({ dueTasks, overdueInvoices });
   }),
