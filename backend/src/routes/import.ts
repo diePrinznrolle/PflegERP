@@ -244,7 +244,7 @@ importRouter.post(
     for (const row of rows) {
       if (row.active === null || row.active === undefined) row.active = true;
       const existing = await query(
-        `SELECT id FROM residents WHERE first_name = $1 AND last_name = $2
+        `SELECT id FROM patients WHERE first_name = $1 AND last_name = $2
          AND (birth_date IS NOT DISTINCT FROM $3)`,
         [row.first_name, row.last_name, row.birth_date ?? null],
       );
@@ -254,7 +254,7 @@ importRouter.post(
       }
       const keys = Object.keys(row);
       await query(
-        `INSERT INTO residents (${keys.join(', ')})
+        `INSERT INTO patients (${keys.join(', ')})
          VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})`,
         keys.map((key) => row[key]),
       );

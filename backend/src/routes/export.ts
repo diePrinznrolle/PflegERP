@@ -175,7 +175,7 @@ exportRouter.get(
     const rows = await query(
       `SELECT TO_CHAR(created_at, 'DD.MM.YYYY HH24:MI') AS created_at,
               user_name, action, details
-       FROM resident_history ${where} ORDER BY id DESC`,
+       FROM patient_history ${where} ORDER BY id DESC`,
       params,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -197,7 +197,7 @@ exportRouter.get(
     const rows = await query(
       `SELECT first_name, last_name, TO_CHAR(birth_date, 'DD.MM.YYYY') AS birth_date, phone, address, diagnosis,
               emergency_contact_name, emergency_contact_phone, TO_CHAR(admission_date, 'DD.MM.YYYY') AS admission_date, active
-       FROM residents ORDER BY last_name, first_name`,
+       FROM patients ORDER BY last_name, first_name`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
       { key: 'first_name', label: 'Vorname' },
@@ -227,7 +227,7 @@ exportRouter.get(
               r.last_name || ', ' || r.first_name AS resident,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-       FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
+       FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
        ORDER BY i.issue_date DESC`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -257,7 +257,7 @@ exportRouter.get(
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
               i.tax_rate,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-       FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
+       FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
        ORDER BY i.issue_date DESC`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -376,7 +376,7 @@ exportRouter.put(
 
 const DELETE_ORDER = [
   'sessions',
-  'resident_history',
+  'patient_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -396,19 +396,19 @@ const DELETE_ORDER = [
   'assets',
   'visitors',
   'activities',
-  'resident_custom_fields',
+  'patient_custom_fields',
   'discharge_checklist',
   'notes',
-  'residents',
+  'patients',
   'audit_log',
   'users',
 ];
 
 const INSERT_ORDER = [
-  'residents',
+  'patients',
   'users',
   'notes',
-  'resident_history',
+  'patient_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -429,7 +429,7 @@ const INSERT_ORDER = [
   'assets',
   'visitors',
   'activities',
-  'resident_custom_fields',
+  'patient_custom_fields',
   'discharge_checklist',
 ];
 

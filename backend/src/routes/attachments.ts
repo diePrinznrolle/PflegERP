@@ -50,7 +50,7 @@ attachmentsRouter.get(
       `SELECT a.id, a.patient_id, a.file_name, a.file_type, a.created_at, octet_length(a.file_data) AS size,
               r.first_name AS resident_first_name, r.last_name AS resident_last_name, u.name AS uploader_name
        FROM attachments a
-       LEFT JOIN residents r ON r.id = a.patient_id
+       LEFT JOIN patients r ON r.id = a.patient_id
        LEFT JOIN users u ON u.id = a.uploaded_by
        ${where}
        ORDER BY a.created_at DESC`,

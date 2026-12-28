@@ -27,7 +27,7 @@ dashboardRouter.get(
   '/birthdays',
   asyncHandler(async (_req, res) => {
     const [residents, staff] = await Promise.all([
-      query<Record<string, any>>('SELECT first_name, last_name, birth_date FROM residents WHERE archived_at IS NULL AND birth_date IS NOT NULL'),
+      query<Record<string, any>>('SELECT first_name, last_name, birth_date FROM patients WHERE archived_at IS NULL AND birth_date IS NOT NULL'),
       query<Record<string, any>>('SELECT first_name, last_name, hire_date FROM staff WHERE active = TRUE AND hire_date IS NOT NULL'),
     ]);
     const entries = [
@@ -55,7 +55,7 @@ dashboardRouter.get(
     const isManagement = user.role === 'GESCHAEFTSFUEHRUNG';
     const [residents, staff, shiftsToday, openGoals, openTasks, recentDocumentation, openInvoices, overdueInvoices] =
       await Promise.all([
-        query('SELECT COUNT(*) AS count FROM residents WHERE active = TRUE'),
+        query('SELECT COUNT(*) AS count FROM patients WHERE active = TRUE'),
         query('SELECT COUNT(*) AS count FROM staff WHERE active = TRUE'),
         query('SELECT COUNT(*) AS count FROM shifts WHERE shift_date = CURRENT_DATE'),
         query("SELECT COUNT(*) AS count FROM qm_goals WHERE status <> 'ERREICHT'"),
@@ -63,7 +63,7 @@ dashboardRouter.get(
         query(
           `SELECT d.id, d.title, d.entry_date, d.category, r.first_name, r.last_name, u.name AS author_name
            FROM documentation_entries d
-           JOIN residents r ON r.id = d.patient_id
+           JOIN patients r ON r.id = d.patient_id
            LEFT JOIN users u ON u.id = d.author_user_id
            ORDER BY d.created_at DESC LIMIT 5`,
         ),

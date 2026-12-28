@@ -57,7 +57,7 @@ tasksRouter.get(
       `SELECT t.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
               u.name AS creator_name, a.name AS assignee_name
        FROM tasks t
-       LEFT JOIN residents r ON r.id = t.patient_id
+       LEFT JOIN patients r ON r.id = t.patient_id
        LEFT JOIN users u ON u.id = t.created_by
        LEFT JOIN users a ON a.id = t.assigned_to
        ${where}

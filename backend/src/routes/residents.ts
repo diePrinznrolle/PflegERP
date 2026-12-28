@@ -41,8 +41,8 @@ const REQUIRED_FIELDS: Array<[string, string]> = [
 ];
 
 async function getResident(id: number) {
-  const resident = await queryOne('SELECT * FROM residents WHERE id = $1', [id]);
-  if (!resident) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
+  const resident = await queryOne('SELECT * FROM patients WHERE id = $1', [id]);
+  if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
   return resident;
 }
 
@@ -74,7 +74,7 @@ residentsRouter.get(
       conditions.push(`active = $${params.length}`);
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const residents = await query(`SELECT * FROM residents ${where} ORDER BY last_name, first_name`, params);
+    const residents = await query(`SELECT * FROM patients ${where} ORDER BY last_name, first_name`, params);
     res.json(residents);
   }),
 );
@@ -85,13 +85,13 @@ residentsRouter.post(
     required(req.body, ['first_name', 'last_name']);
     const data = pick(req.body, FIELDS);
     const existing = await queryOne(
-      `SELECT id FROM residents WHERE first_name = $1 AND last_name = $2
+      `SELECT id FROM patients WHERE first_name = $1 AND last_name = $2
        AND birth_date IS NOT DISTINCT FROM $3`,
       [data.first_name, data.last_name, data.birth_date ?? null],
     );
     const keys = Object.keys(data);
     const rows = await query(
-      `INSERT INTO residents (${keys.join(', ')})
+      `INSERT INTO patients (${keys.join(', ')})
        VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})
        RETURNING *`,
       keys.map((key) => data[key]),
@@ -122,7 +122,7 @@ residentsRouter.get(
          WHERE d.patient_id = $1 ORDER BY d.entry_date DESC, d.id DESC`,
         [id],
       ),
-      query('SELECT * FROM resident_history WHERE patient_id = $1 ORDER BY id DESC', [id]),
+      query('SELECT * FROM patient_history WHERE patient_id = $1 ORDER BY id DESC', [id]),
       query('SELECT * FROM tasks WHERE patient_id = $1 ORDER BY id DESC', [id]),
       query(
         `SELECT id, patient_id, file_name, file_type, uploaded_by, created_at,
@@ -140,10 +140,10 @@ residentsRouter.get(
     res.setHeader('Content-Disposition', `attachment; filename="patient-${id}-export.json"`);
     res.json({
       exported_at: new Date().toISOString(),
-      resident,
+      patient: resident,
       vital_signs: vitals.map((row) => withVitalFlags(row)),
       documentation_entries: entries,
-      resident_history: history,
+      patient_history: history,
       tasks,
       invoices: invoices.map((invoice) => ({
         ...invoice,
@@ -159,7 +159,7 @@ residentsRouter.get(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     await getResident(id);
-    res.json(await query('SELECT * FROM resident_history WHERE patient_id = $1 ORDER BY id DESC', [id]));
+    res.json(await query('SELECT * FROM patient_history WHERE patient_id = $1 ORDER BY id DESC', [id]));
   }),
 );
 
@@ -214,7 +214,7 @@ residentsRouter.get(
          WHERE d.patient_id = $1 ORDER BY d.entry_date, d.id`,
         [id],
       ),
-      query('SELECT * FROM resident_history WHERE patient_id = $1 ORDER BY id', [id]),
+      query('SELECT * FROM patient_history WHERE patient_id = $1 ORDER BY id', [id]),
     ]);
     const name = `${resident.last_name}, ${resident.first_name}`;
     const emergency = `<div class="emergency">
@@ -288,8 +288,8 @@ residentsRouter.put(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const data = pick(req.body, FIELDS);
-    const updated = await updateRow('residents', id, data);
-    if (!updated) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
+    const updated = await updateRow('patients', id, data);
+    if (!updated) throw new HttpError(404, 'Patient/in nicht gefunden.');
     if (Object.keys(data).length > 0) {
       await logResidentHistory(
         id,
@@ -307,9 +307,9 @@ residentsRouter.post(
   requireRole('GESCHAEFTSFUEHRUNG'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const rows = await query('UPDATE residents SET active = FALSE, archived_at = NOW() WHERE id = $1 RETURNING *', [id]);
-    if (rows.length === 0) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
-    await logResidentHistory(id, 'ARCHIVED', 'Bewohner/in archiviert', res.locals.user);
+    const rows = await query('UPDATE patients SET active = FALSE, archived_at = NOW() WHERE id = $1 RETURNING *', [id]);
+    if (rows.length === 0) throw new HttpError(404, 'Patient/in nicht gefunden.');
+    await logResidentHistory(id, 'ARCHIVED', 'Patient/in archiviert', res.locals.user);
     res.json(rows[0]);
   }),
 );
@@ -319,9 +319,9 @@ residentsRouter.post(
   requireRole('GESCHAEFTSFUEHRUNG'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const rows = await query('UPDATE residents SET active = TRUE, archived_at = NULL WHERE id = $1 RETURNING *', [id]);
-    if (rows.length === 0) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
-    await logResidentHistory(id, 'UNARCHIVED', 'Bewohner/in wiederhergestellt', res.locals.user);
+    const rows = await query('UPDATE patients SET active = TRUE, archived_at = NULL WHERE id = $1 RETURNING *', [id]);
+    if (rows.length === 0) throw new HttpError(404, 'Patient/in nicht gefunden.');
+    await logResidentHistory(id, 'UNARCHIVED', 'Patient/in wiederhergestellt', res.locals.user);
     res.json(rows[0]);
   }),
 );
@@ -332,8 +332,8 @@ residentsRouter.delete(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const resident = await getResident(id);
-    if (resident.deleted_at) throw new HttpError(400, 'Bewohner/in befindet sich bereits im Papierkorb.');
-    const rows = await query('UPDATE residents SET deleted_at = NOW() WHERE id = $1 RETURNING *', [id]);
+    if (resident.deleted_at) throw new HttpError(400, 'Patient/in befindet sich bereits im Papierkorb.');
+    const rows = await query('UPDATE patients SET deleted_at = NOW() WHERE id = $1 RETURNING *', [id]);
     await logResidentHistory(id, 'TRASHED', `${resident.last_name}, ${resident.first_name} in den Papierkorb verschoben`, res.locals.user);
     res.json(rows[0]);
   }),
@@ -345,11 +345,11 @@ residentsRouter.post(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const rows = await query(
-      'UPDATE residents SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL RETURNING *',
+      'UPDATE patients SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL RETURNING *',
       [id],
     );
-    if (rows.length === 0) throw new HttpError(404, 'Bewohner/in nicht im Papierkorb gefunden.');
-    await logResidentHistory(id, 'RESTORED', 'Bewohner/in aus dem Papierkorb wiederhergestellt', res.locals.user);
+    if (rows.length === 0) throw new HttpError(404, 'Patient/in nicht im Papierkorb gefunden.');
+    await logResidentHistory(id, 'RESTORED', 'Patient/in aus dem Papierkorb wiederhergestellt', res.locals.user);
     res.json(rows[0]);
   }),
 );

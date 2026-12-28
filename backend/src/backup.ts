@@ -36,7 +36,7 @@ export async function getBackupStatus(): Promise<Record<string, unknown>> {
 
 export const BACKUP_TABLES = [
   'users',
-  'residents',
+  'patients',
   'tasks',
   'documentation_templates',
   'staff',
@@ -49,7 +49,7 @@ export const BACKUP_TABLES = [
   'qm_audits',
   'qm_audit_items',
   'audit_log',
-  'resident_history',
+  'patient_history',
   'vital_signs',
   'absences',
   'admission_checklist',
@@ -57,13 +57,13 @@ export const BACKUP_TABLES = [
   'assets',
   'visitors',
   'activities',
-  'resident_custom_fields',
+  'patient_custom_fields',
   'discharge_checklist',
   'notes',
 ];
 
 const DATE_COLUMNS: Record<string, string[]> = {
-  residents: ['birth_date', 'admission_date'],
+  patients: ['birth_date', 'admission_date'],
   staff: ['hire_date'],
   shifts: ['shift_date', 'end_date'],
   documentation_entries: ['entry_date'],

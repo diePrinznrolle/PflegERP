@@ -52,11 +52,7 @@ auf deinem eigenen Gerät:
 Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
 downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
 
-**Neu in Version 2.3.2:** Die Umstellung auf ambulante Pflegedienste. Das technische Feld
-`resident_id` wurde zu `patient_id` umbenannt; bestehende Daten werden durch eine Migration übernommen.
-Dokumentation, Aufgaben, Abrechnung, Suche, Exporte und PDFs verwenden in den ausgewählten Bereichen
-„Patient“ statt „Bewohner“. Dokumentationsvorlagen und Dienstplan-Hinweise sind für Hausbesuche angepasst.
-Rechte und diese Installationsanleitung wurden für ambulante Pflegedienste aktualisiert.
+**Update 2.3.2: Umstellung auf ambulante Pflegedienste:** Die Datenbanktabellen und technischen Feldnamen wurden auf `patients`, `patient_history`, `patient_custom_fields` und `patient_id` umgestellt. Bestehende Daten werden durch eine Migration übernommen. Alle sichtbaren Texte verwenden jetzt durchgehend „Patient“. Dokumentationsvorlagen und Dienstplan-Hinweise sind für Hausbesuche angepasst. Rechte und diese Installationsanleitung wurden für ambulante Pflegedienste aktualisiert.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
