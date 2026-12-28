@@ -9,13 +9,13 @@ export const documentationTemplates: DocumentationTemplate[] = [
   {
     id: 'pflegeanamnese',
     category: 'PFLEGEVERLAUF',
-    title: 'Pflegeanamnese / Erstaufnahme',
-    content: `Aufnahmedatum: [Datum]
-Aufgenommen durch: [Name]
-Informanten: [Bewohner/in / Angehörige / Arzt]
+    title: 'Pflegeanamnese / Erstbesuch',
+    content: `Besuchsdatum: [Datum]
+Dokumentiert durch: [Name]
+Informanten: [Patient/in / Angehörige / Arzt]
 
 1. Persönliche Daten und Lebensgeschichte
-[Angaben zur Biografie, Wohnsituation, Angehörigen]
+[Angaben zur Biografie, Wohnsituation zu Hause, Angehörigen]
 
 2. Gesundheitliche Situation
 [Diagnosen, Vorerkrankungen, aktuelle Beschwerden]
@@ -32,20 +32,20 @@ Informanten: [Bewohner/in / Angehörige / Arzt]
   {
     id: 'pflegebericht',
     category: 'PFLEGEVERLAUF',
-    title: 'Pflegebericht / Tagesdokumentation',
-    content: `Datum / Schicht: [Datum, Früh/Spät/Nacht]
+    title: 'Pflegebericht / Besuchsdokumentation',
+    content: `Datum / Besuch: [Datum, Uhrzeit]
 Dokumentiert durch: [Name]
 
-1. Ausgangslage / Zustand bei Schichtbeginn
+1. Ausgangslage / Zustand zu Besuchsbeginn
 [Zustand, besondere Vorkommnisse]
 
-2. Durchgeführte Pflege und Betreuung
+2. Durchgeführte Pflege beim Hausbesuch
 [Körperpflege, Mobilisation, Mahlzeiten, Beschäftigungen]
 
 3. Beobachtungen und Auffälligkeiten
 [Verhalten, Stimmung, Schmerzen, Hautzustand]
 
-4. Vereinbarungen / Übergaben an nächste Schicht
+4. Vereinbarungen / Übergaben an nächsten Besuch / nächste Schicht
 [Offene Punkte, Absprachen],`,
   },
   {
@@ -65,7 +65,7 @@ Besonderheiten / Zwischenfälle:
     id: 'hygienescheck',
     category: 'HYGIENE',
     title: 'Hygienescheck',
-    content: `Datum / Bereich: [Datum, z. B. Zimmer, Küche, Bad]
+    content: `Datum / Ort: [Datum, z. B. Wohnung des Patienten]
 Geprüft durch: [Name]
 
 Checkliste:

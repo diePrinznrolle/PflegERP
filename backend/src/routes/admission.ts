@@ -23,7 +23,7 @@ admissionRouter.get(
     const resident = await queryOne('SELECT id FROM residents WHERE id = $1', [residentId]);
     if (!resident) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
     const rows = await query(
-      'SELECT id, item, done FROM admission_checklist WHERE resident_id = $1 ORDER BY id',
+      'SELECT id, item, done FROM admission_checklist WHERE patient_id = $1 ORDER BY id',
       [residentId],
     );
     res.json(rows.length ? rows : DEFAULT_ITEMS.map((item) => ({ item, done: false })));
@@ -37,10 +37,10 @@ admissionRouter.put(
     const resident = await queryOne('SELECT id FROM residents WHERE id = $1', [residentId]);
     if (!resident) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
-    await query('DELETE FROM admission_checklist WHERE resident_id = $1', [residentId]);
+    await query('DELETE FROM admission_checklist WHERE patient_id = $1', [residentId]);
     for (const item of items) {
       if (!item?.item) continue;
-      await query('INSERT INTO admission_checklist (resident_id, item, done) VALUES ($1, $2, $3)', [
+      await query('INSERT INTO admission_checklist (patient_id, item, done) VALUES ($1, $2, $3)', [
         residentId,
         String(item.item),
         Boolean(item.done),

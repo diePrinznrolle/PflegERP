@@ -500,7 +500,7 @@ const emptyAuditRow = `<div class="item-row">
 
 /* ---------- Updates ---------- */
 
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -723,12 +723,11 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'PDF-Vorschau für Rechnung, Mahnung, Bewohnerakte, Notfallkarte, Dienstplan und Wochenbericht',
-  'Unternehmensdaten zentral in den Einstellungen; nur die Geschäftsführung kann sie ändern',
-  'Kontakt- und Bankdaten automatisch in Rechnung und Mahnung',
-  'Steuernummer oder USt-IdNr. als alternative Pflichtangabe',
-  'Feldsymbole in beiden Farbmodi einheitlich und ohne Doppelelemente',
-  'Prioritätsfarben bei Aufgaben wieder mit Dropdown',
+  'Technisches Feld resident_id wurde zu patient_id umbenannt',
+  'Ambulante Begriffe: Patient statt Bewohner in Dokumentation, Aufgaben, Abrechnung, Suche, Exporten und PDFs',
+  'Dokumentationsvorlagen für Hausbesuche angepasst',
+  'Dienstplan-Hinweise für Patient und Adresse ergänzt',
+  'Rechte und Installationshinweise für ambulante Pflegedienste aktualisiert',
 ];
 
 function showWhatsNewIfNeeded() {
@@ -1148,7 +1147,7 @@ async function renderResidents() {
     exportBtn.onclick = async () => {
       try {
         const csv = await fetchText('/api/export/residents.csv');
-        await saveTextFile('bewohner.csv', csv);
+        await saveTextFile('patienten.csv', csv);
       } catch (error) {
         toast(error.message);
       }
@@ -1277,21 +1276,21 @@ function showImportPreview(csv, preview, kind = 'residents') {
 }
 
 async function showResidentDetail(id) {
-  const residents = await api('/api/residents?resident_id=' + id);
+  const residents = await api('/api/residents?patient_id=' + id);
   const resident = residents[0];
   if (!resident) {
     toast('Bewohner/in nicht gefunden.');
     return;
   }
   const [vitals, entries, history, completeness, admission, customFields, discharge, stats] = await Promise.all([
-    api('/api/vital-signs?resident_id=' + id),
-    api('/api/documentation?resident_id=' + id),
+    api('/api/vital-signs?patient_id=' + id),
+    api('/api/documentation?patient_id=' + id),
     api(`/api/residents/${id}/history`),
     api(`/api/residents/${id}/completeness`),
     api(`/api/admission/${id}`),
-    api(`/api/custom-fields?resident_id=${id}`),
+    api(`/api/custom-fields?patient_id=${id}`),
     api(`/api/discharge/${id}`),
-    api('/api/vital-signs/stats?resident_id=' + id),
+    api('/api/vital-signs/stats?patient_id=' + id),
   ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header">
@@ -1382,8 +1381,8 @@ async function showResidentDetail(id) {
   document.querySelector('#btn-print-resident').onclick = async () => {
     try {
       const html = await fetchText(`/api/residents/${id}/print`);
-      const filename = `Bewohnerakte_${resident.last_name}_${resident.first_name}.pdf`;
-      showDocumentPreview(`Bewohnerakte ${resident.last_name}, ${resident.first_name}`, filename, html);
+      const filename = `Patientenakte_${resident.last_name}_${resident.first_name}.pdf`;
+      showDocumentPreview(`Patientenakte ${resident.last_name}, ${resident.first_name}`, filename, html);
     } catch (error) {
       toast(error.message);
     }
@@ -1391,7 +1390,7 @@ async function showResidentDetail(id) {
   document.querySelector('#btn-export-resident').onclick = async () => {
     try {
       const json = await fetchText(`/api/residents/${id}/export`);
-      await saveTextFile(`Bewohner_${resident.last_name}_${resident.first_name}_Export.json`, json);
+      await saveTextFile(`Patient_${resident.last_name}_${resident.first_name}_Export.json`, json);
     } catch (error) {
       toast(error.message);
     }
@@ -1407,7 +1406,7 @@ async function showResidentDetail(id) {
   };
   document.querySelector('#btn-vitals-export').onclick = async () => {
     try {
-      const csv = await fetchText('/api/export/vital-signs.csv?resident_id=' + id);
+      const csv = await fetchText('/api/export/vital-signs.csv?patient_id=' + id);
       await saveTextFile(`Vitalwerte_${resident.last_name}_${resident.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
@@ -1415,7 +1414,7 @@ async function showResidentDetail(id) {
   };
   document.querySelector('#btn-documentation-export').onclick = async () => {
     try {
-      const csv = await fetchText('/api/export/documentation.csv?resident_id=' + id);
+      const csv = await fetchText('/api/export/documentation.csv?patient_id=' + id);
       await saveTextFile(`Dokumentation_${resident.last_name}_${resident.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
@@ -1423,7 +1422,7 @@ async function showResidentDetail(id) {
   };
   document.querySelector('#btn-history-export').onclick = async () => {
     try {
-      const csv = await fetchText('/api/export/history.csv?resident_id=' + id);
+      const csv = await fetchText('/api/export/history.csv?patient_id=' + id);
       await saveTextFile(`Aenderungshistorie_${resident.last_name}_${resident.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
@@ -1604,7 +1603,7 @@ function vitalFieldsModal(residentId) {
     ],
     { measured_at: today() },
     async (data) => {
-      await api('/api/vital-signs', { method: 'POST', body: { ...data, resident_id: residentId } });
+      await api('/api/vital-signs', { method: 'POST', body: { ...data, patient_id: residentId } });
       toast('Messung gespeichert.');
       showResidentDetail(residentId);
     },
@@ -1696,7 +1695,7 @@ async function renderVisitors() {
       const residents = await api('/api/residents');
       return [
         {
-          name: 'resident_id',
+          name: 'patient_id',
           label: 'Bewohner/in',
           type: 'select',
           required: true,
@@ -1928,7 +1927,7 @@ async function shiftFields() {
       type: 'select',
       options: Object.entries(SHIFT_LABELS).map(([value, text]) => ({ value, label: text })),
     },
-    { name: 'note', label: 'Notiz' },
+    { name: 'note', label: 'Notiz / Patient / Adresse' },
   ];
 }
 
@@ -2155,8 +2154,8 @@ async function documentationFields(templates = []) {
       ],
     },
     {
-      name: 'resident_id',
-      label: 'Bewohner/in',
+      name: 'patient_id',
+      label: 'Patient/in',
       type: 'select',
       required: true,
       options: residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
@@ -2196,7 +2195,7 @@ async function renderDocumentation() {
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.entry_date) },
-        { label: 'Bewohner/in', render: (r) => esc(`${r.resident_last_name}, ${r.resident_first_name}`) },
+        { label: 'Patient/in', render: (r) => esc(`${r.resident_last_name}, ${r.resident_first_name}`) },
         { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Autor', render: (r) => esc(r.author_name || '–') },
@@ -2294,8 +2293,8 @@ async function renderTasks() {
   const fields = [
     { name: 'title', label: 'Titel', required: true },
     {
-      name: 'resident_id',
-      label: 'Bewohner/in (optional)',
+      name: 'patient_id',
+      label: 'Patient/in (optional)',
       type: 'select',
       options: [
         { value: '', label: '– keine Zuordnung –' },
@@ -2371,7 +2370,7 @@ async function renderTasks() {
     ${tableHTML(
       [
         { label: 'Titel', render: (r) => esc(r.title) },
-        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Zugewiesen an', render: (r) => esc(r.assignee_name || '–') },
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
         {
@@ -2457,7 +2456,7 @@ async function renderNotifications() {
     ${tableHTML(
       [
         { label: 'Titel', render: (r) => esc(r.title) },
-        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Fällig am', render: (r) => esc(r.due_date) },
       ],
       d.dueTasks,
@@ -2512,7 +2511,7 @@ async function saveBinaryFile(filename, base64) {
 
 async function renderAttachments() {
   const [files, residents] = await Promise.all([
-    api('/api/attachments' + (attachmentsFilter ? '?resident_id=' + attachmentsFilter : '')),
+    api('/api/attachments' + (attachmentsFilter ? '?patient_id=' + attachmentsFilter : '')),
     api('/api/residents'),
   ]);
   const residentOptions = [
@@ -2530,7 +2529,7 @@ async function renderAttachments() {
     ${tableHTML(
       [
         { label: 'Dateiname', render: (r) => esc(r.file_name) },
-        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Typ', render: (r) => esc(r.file_type || '–') },
         { label: 'Größe', render: (r) => esc(`${Number(r.size || 0)} Bytes`) },
         { label: 'Hochgeladen', render: (r) => esc(new Date(r.created_at).toLocaleString('de-DE')) },
@@ -2556,8 +2555,8 @@ async function renderAttachments() {
       'Datei hochladen',
       [
         {
-          name: 'resident_id',
-          label: 'Bewohner/in',
+          name: 'patient_id',
+          label: 'Patient/in',
           type: 'select',
           required: true,
           options: residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
@@ -2572,7 +2571,7 @@ async function renderAttachments() {
         await api('/api/attachments', {
           method: 'POST',
           body: {
-            resident_id: data.resident_id,
+            patient_id: data.patient_id,
             file_name: file.name,
             file_type: file.type || 'application/octet-stream',
             content_base64: base64,
@@ -2646,8 +2645,8 @@ async function invoiceFields() {
   const residents = await api('/api/residents');
   return [
     {
-      name: 'resident_id',
-      label: 'Bewohner/in (optional)',
+      name: 'patient_id',
+      label: 'Patient/in (optional)',
       type: 'select',
       options: [{ value: '', label: '– keine Zuordnung –' }, ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` }))],
     },
@@ -2689,7 +2688,7 @@ async function renderInvoices() {
     ${tableHTML(
       [
         { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
-        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Ausgestellt', render: (r) => formatDate(r.issue_date) },
         { label: 'Fällig', render: (r) => formatDate(r.due_date) },
         { label: 'Status', render: (r) => invoiceBadge(r.status) },
@@ -3530,7 +3529,7 @@ function renderSearchResults(results, query) {
     `<button type="button" data-type="${type}" data-id="${id}" data-resident="${residentId}">${esc(text)}</button>`;
   const groups = [
     results.residents.length
-      ? `<strong>Bewohner</strong>${results.residents
+      ? `<strong>Patient</strong>${results.residents
           .map((row) => button('resident', row.id, `${row.last_name}, ${row.first_name}`))
           .join('')}`
       : '',
@@ -3544,7 +3543,7 @@ function renderSearchResults(results, query) {
       : '',
     results.documentation.length
       ? `<strong>Dokumentation</strong>${results.documentation
-          .map((row) => button('documentation', row.id, row.title, row.resident_id))
+          .map((row) => button('documentation', row.id, row.title, row.patient_id))
           .join('')}`
       : '',
     results.invoices?.length
@@ -3554,7 +3553,7 @@ function renderSearchResults(results, query) {
       : '',
     results.attachments?.length
       ? `<strong>Anhänge</strong>${results.attachments
-          .map((row) => button('attachment', row.id, row.file_name, row.resident_id))
+          .map((row) => button('attachment', row.id, row.file_name, row.patient_id))
           .join('')}`
       : '',
   ].filter(Boolean);

@@ -59,7 +59,7 @@ reportsRouter.get(
               `SELECT i.id, i.invoice_number, i.due_date, i.status,
                       r.first_name AS resident_first_name, r.last_name AS resident_last_name,
                       ${AMOUNT_GROSS} AS amount_gross
-               FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+               FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
                WHERE i.status = 'OFFEN'
                ORDER BY i.due_date`,
             )

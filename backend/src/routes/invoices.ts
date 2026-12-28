@@ -14,7 +14,7 @@ export const invoicesRouter = Router();
 invoicesRouter.use(requireAuth);
 
 const INVOICE_FIELDS = [
-  'resident_id',
+  'patient_id',
   'issue_date',
   'due_date',
   'delivery_date',
@@ -77,10 +77,10 @@ async function completeInvoiceData(client: PoolClient, data: Record<string, unkn
     const value = await getSetting(`invoice_${key}`);
     if (value) data[key] = value;
   }
-  if (data.resident_id) {
+  if (data.patient_id) {
     const result = await client.query<{ first_name: string; last_name: string; address: string | null }>(
       'SELECT first_name, last_name, address FROM residents WHERE id = $1',
-      [Number(data.resident_id)],
+      [Number(data.patient_id)],
     );
     const resident = result.rows[0];
     if (resident) {
@@ -169,7 +169,7 @@ async function getInvoice(id: number): Promise<Row> {
   const invoice = await queryOne<Row>(
     `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
             ${AMOUNT_SQL}
-     FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+     FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
      WHERE i.id = $1`,
     [id],
   );
@@ -282,7 +282,7 @@ invoicesRouter.get(
       await query(
         `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
                 ${AMOUNT_SQL}
-         FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+         FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
          ORDER BY i.issue_date DESC, i.id DESC`,
       ),
     );

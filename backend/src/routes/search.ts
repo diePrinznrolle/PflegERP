@@ -49,7 +49,7 @@ searchRouter.get(
         : Promise.resolve([]),
       allowed('documentation')
         ? query(
-            `SELECT id, resident_id, title FROM documentation_entries
+            `SELECT id, patient_id, title FROM documentation_entries
              WHERE title ILIKE $1 OR content ILIKE $1
              ORDER BY entry_date DESC LIMIT 10`,
             [pattern],
@@ -57,8 +57,8 @@ searchRouter.get(
         : Promise.resolve([]),
       allowed('invoices')
         ? query(
-            `SELECT i.id, i.invoice_number, i.resident_id, i.status
-             FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+            `SELECT i.id, i.invoice_number, i.patient_id, i.status
+             FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
              WHERE i.invoice_number ILIKE $1 OR r.last_name ILIKE $1 OR r.first_name ILIKE $1
              ORDER BY i.issue_date DESC LIMIT 10`,
             [pattern],
@@ -66,7 +66,7 @@ searchRouter.get(
         : Promise.resolve([]),
       allowed('residents')
         ? query(
-            `SELECT id, resident_id, file_name FROM attachments
+            `SELECT id, patient_id, file_name FROM attachments
              WHERE file_name ILIKE $1 ORDER BY created_at DESC LIMIT 10`,
             [pattern],
           )

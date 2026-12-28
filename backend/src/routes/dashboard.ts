@@ -63,7 +63,7 @@ dashboardRouter.get(
         query(
           `SELECT d.id, d.title, d.entry_date, d.category, r.first_name, r.last_name, u.name AS author_name
            FROM documentation_entries d
-           JOIN residents r ON r.id = d.resident_id
+           JOIN residents r ON r.id = d.patient_id
            LEFT JOIN users u ON u.id = d.author_user_id
            ORDER BY d.created_at DESC LIMIT 5`,
         ),

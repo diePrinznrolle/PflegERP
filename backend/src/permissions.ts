@@ -8,7 +8,7 @@ export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const PERMISSION_DEFINITIONS = [
   { key: 'dashboard', label: 'Dashboard' },
-  { key: 'residents', label: 'Patienten- und Bewohnerakte' },
+  { key: 'residents', label: 'Patientenakte' },
   { key: 'documentation', label: 'Pflegedokumentation' },
   { key: 'tasks', label: 'Aufgaben und Erinnerungen' },
   { key: 'staff', label: 'Personal und Dienstplan' },
