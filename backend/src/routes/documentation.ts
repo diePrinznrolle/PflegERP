@@ -3,7 +3,7 @@ import { requireAuth } from '../auth';
 import { query, queryOne } from '../db';
 import { asyncHandler, HttpError, required } from '../http';
 import { pick, updateRow } from '../util';
-import { logResidentHistory } from '../history';
+import { logCustomerHistory } from '../history';
 
 export const documentationRouter = Router();
 
@@ -20,16 +20,16 @@ documentationRouter.get(
 );
 
 const CATEGORIES = ['PFLEGEVERLAUF', 'MEDIKATION', 'HYGIENE', 'BEOBACHTUNG', 'SONSTIGES'];
-const ENTRY_FIELDS = ['patient_id', 'entry_date', 'category', 'title', 'content'];
+const ENTRY_FIELDS = ['customer_id', 'entry_date', 'category', 'title', 'content'];
 
 documentationRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const conditions: string[] = [];
     const params: unknown[] = [];
-    if (req.query.patient_id) {
-      params.push(Number(req.query.patient_id));
-      conditions.push(`d.patient_id = $${params.length}`);
+    if (req.query.customer_id) {
+      params.push(Number(req.query.customer_id));
+      conditions.push(`d.customer_id = $${params.length}`);
     }
     if (req.query.category) {
       params.push(String(req.query.category));
@@ -37,10 +37,10 @@ documentationRouter.get(
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const entries = await query(
-      `SELECT d.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+      `SELECT d.*, r.first_name AS customer_first_name, r.last_name AS customer_last_name,
               u.name AS author_name
        FROM documentation_entries d
-       JOIN patients r ON r.id = d.patient_id
+       JOIN customers r ON r.id = d.customer_id
        LEFT JOIN users u ON u.id = d.author_user_id
        ${where}
        ORDER BY d.entry_date DESC, d.id DESC`,
@@ -53,7 +53,7 @@ documentationRouter.get(
 documentationRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    required(req.body, ['patient_id', 'entry_date', 'category', 'title', 'content']);
+    required(req.body, ['customer_id', 'entry_date', 'category', 'title', 'content']);
     if (!CATEGORIES.includes(req.body.category)) {
       throw new HttpError(400, 'Ungültige Kategorie.');
     }
@@ -66,7 +66,7 @@ documentationRouter.post(
        RETURNING *`,
       keys.map((key) => data[key]),
     );
-    await logResidentHistory(Number(data.patient_id), 'DOCUMENTATION_CREATED', String(data.title), res.locals.user);
+    await logCustomerHistory(Number(data.customer_id), 'DOCUMENTATION_CREATED', String(data.title), res.locals.user);
     res.status(201).json(rows[0]);
   }),
 );
@@ -81,8 +81,8 @@ documentationRouter.put(
     const existing = await queryOne('SELECT * FROM documentation_entries WHERE id = $1', [id]);
     if (!existing) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
     await updateRow('documentation_entries', id, pick(req.body, ENTRY_FIELDS));
-    await logResidentHistory(
-      Number(existing.patient_id),
+    await logCustomerHistory(
+      Number(existing.customer_id),
       'DOCUMENTATION_UPDATED',
       String(existing.title),
       res.locals.user,
@@ -98,8 +98,8 @@ documentationRouter.delete(
     const existing = await queryOne('SELECT * FROM documentation_entries WHERE id = $1', [id]);
     if (!existing) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
     await query('DELETE FROM documentation_entries WHERE id = $1', [id]);
-    await logResidentHistory(
-      Number(existing.patient_id),
+    await logCustomerHistory(
+      Number(existing.customer_id),
       'DOCUMENTATION_DELETED',
       String(existing.title),
       res.locals.user,

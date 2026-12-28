@@ -8,7 +8,7 @@ export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const PERMISSION_DEFINITIONS = [
   { key: 'dashboard', label: 'Dashboard' },
-  { key: 'residents', label: 'Patientenakte' },
+  { key: 'customers', label: 'Kundenakte' },
   { key: 'documentation', label: 'Pflegedokumentation' },
   { key: 'tasks', label: 'Aufgaben und Erinnerungen' },
   { key: 'staff', label: 'Personal und Dienstplan' },
@@ -32,7 +32,7 @@ const DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[]> = {
   GESCHAEFTSFUEHRUNG: PERMISSION_DEFINITIONS.map((permission) => permission.key),
   VERWALTUNG: [
     'dashboard',
-    'residents',
+    'customers',
     'documentation',
     'tasks',
     'staff',
@@ -46,7 +46,7 @@ const DEFAULT_PERMISSIONS: Record<RoleKey, PermissionKey[]> = {
   ],
   PFLEGE: [
     'dashboard',
-    'residents',
+    'customers',
     'documentation',
     'tasks',
     'staff',
@@ -133,7 +133,7 @@ export function hasPermission(user: SessionUser, permission: PermissionKey): boo
 }
 
 const PREFIX_PERMISSIONS: Array<[string, PermissionKey]> = [
-  ['/api/residents', 'residents'],
+  ['/api/customers', 'customers'],
   ['/api/documentation', 'documentation'],
   ['/api/invoices', 'invoices'],
   ['/api/qm', 'qm'],
@@ -143,11 +143,11 @@ const PREFIX_PERMISSIONS: Array<[string, PermissionKey]> = [
   ['/api/staff', 'staff'],
   ['/api/shifts', 'staff'],
   ['/api/absences', 'staff'],
-  ['/api/attachments', 'residents'],
-  ['/api/vital-signs', 'residents'],
-  ['/api/admission', 'residents'],
-  ['/api/custom-fields', 'residents'],
-  ['/api/discharge', 'residents'],
+  ['/api/attachments', 'customers'],
+  ['/api/vital-signs', 'customers'],
+  ['/api/admission', 'customers'],
+  ['/api/custom-fields', 'customers'],
+  ['/api/discharge', 'customers'],
   ['/api/assets', 'assets'],
   ['/api/visitors', 'visitors'],
   ['/api/activities', 'activities'],
@@ -156,7 +156,7 @@ const PREFIX_PERMISSIONS: Array<[string, PermissionKey]> = [
   ['/api/dashboard', 'dashboard'],
   ['/api/notifications', 'dashboard'],
   ['/api/import/staff', 'staff'],
-  ['/api/import/residents', 'residents'],
+  ['/api/import/customers', 'customers'],
   ['/api/roles', 'users'],
   ['/api/backup', 'settings'],
   ['/api/settings', 'settings'],
@@ -191,7 +191,7 @@ export function authorizeRequest(req: Request, res: Response, next: NextFunction
     if (path.includes('invoices') || path.includes('accounting')) required.push('invoices');
     else if (path.includes('audit')) required.push('audit');
     else if (path.includes('staff') || path.includes('shifts')) required.push('staff');
-    else required.push('residents');
+    else required.push('customers');
   } else if (path.startsWith('/api/users')) {
     required.push('users');
   } else {

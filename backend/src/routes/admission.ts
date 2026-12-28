@@ -17,31 +17,31 @@ const DEFAULT_ITEMS = [
 ];
 
 admissionRouter.get(
-  '/:residentId',
+  '/:customerId',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.params.residentId);
-    const resident = await queryOne('SELECT id FROM patients WHERE id = $1', [residentId]);
-    if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
+    const customerId = Number(req.params.customerId);
+    const customer = await queryOne('SELECT id FROM customers WHERE id = $1', [customerId]);
+    if (!customer) throw new HttpError(404, 'Kunde/in nicht gefunden.');
     const rows = await query(
-      'SELECT id, item, done FROM admission_checklist WHERE patient_id = $1 ORDER BY id',
-      [residentId],
+      'SELECT id, item, done FROM admission_checklist WHERE customer_id = $1 ORDER BY id',
+      [customerId],
     );
     res.json(rows.length ? rows : DEFAULT_ITEMS.map((item) => ({ item, done: false })));
   }),
 );
 
 admissionRouter.put(
-  '/:residentId',
+  '/:customerId',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.params.residentId);
-    const resident = await queryOne('SELECT id FROM patients WHERE id = $1', [residentId]);
-    if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
+    const customerId = Number(req.params.customerId);
+    const customer = await queryOne('SELECT id FROM customers WHERE id = $1', [customerId]);
+    if (!customer) throw new HttpError(404, 'Kunde/in nicht gefunden.');
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
-    await query('DELETE FROM admission_checklist WHERE patient_id = $1', [residentId]);
+    await query('DELETE FROM admission_checklist WHERE customer_id = $1', [customerId]);
     for (const item of items) {
       if (!item?.item) continue;
-      await query('INSERT INTO admission_checklist (patient_id, item, done) VALUES ($1, $2, $3)', [
-        residentId,
+      await query('INSERT INTO admission_checklist (customer_id, item, done) VALUES ($1, $2, $3)', [
+        customerId,
         String(item.item),
         Boolean(item.done),
       ]);

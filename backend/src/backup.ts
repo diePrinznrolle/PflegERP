@@ -36,7 +36,7 @@ export async function getBackupStatus(): Promise<Record<string, unknown>> {
 
 export const BACKUP_TABLES = [
   'users',
-  'patients',
+  'customers',
   'tasks',
   'documentation_templates',
   'staff',
@@ -49,7 +49,7 @@ export const BACKUP_TABLES = [
   'qm_audits',
   'qm_audit_items',
   'audit_log',
-  'patient_history',
+  'customer_history',
   'vital_signs',
   'absences',
   'admission_checklist',
@@ -57,13 +57,13 @@ export const BACKUP_TABLES = [
   'assets',
   'visitors',
   'activities',
-  'patient_custom_fields',
+  'customer_custom_fields',
   'discharge_checklist',
   'notes',
 ];
 
 const DATE_COLUMNS: Record<string, string[]> = {
-  patients: ['birth_date', 'admission_date'],
+  customers: ['birth_date', 'admission_date'],
   staff: ['hire_date'],
   shifts: ['shift_date', 'end_date'],
   documentation_entries: ['entry_date'],
@@ -101,7 +101,7 @@ export async function createBackupData(): Promise<Record<string, unknown>> {
     data[table] = normalizeRows(table, rows as Record<string, unknown>[]);
   }
   const attachmentRows = await query(
-    `SELECT id, patient_id, file_name, file_type, uploaded_by, created_at, encode(file_data, 'base64') AS file_data_base64
+    `SELECT id, customer_id, file_name, file_type, uploaded_by, created_at, encode(file_data, 'base64') AS file_data_base64
      FROM attachments`,
   );
   data['attachments'] = attachmentRows as Record<string, unknown>[];

@@ -66,8 +66,8 @@ visitorsRouter.get(
   asyncHandler(async (_req, res) => {
     res.json(
       await query<Row>(
-        `SELECT v.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name
-         FROM visitors v JOIN patients r ON r.id = v.patient_id
+        `SELECT v.*, r.first_name AS customer_first_name, r.last_name AS customer_last_name
+         FROM visitors v JOIN customers r ON r.id = v.customer_id
          ORDER BY v.visit_date DESC, v.id DESC`,
       ),
     );
@@ -77,8 +77,8 @@ visitorsRouter.get(
 visitorsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    required(req.body, ['patient_id', 'visitor_name', 'visit_date']);
-    const data = pick(req.body, ['patient_id', 'visitor_name', 'visit_date', 'purpose', 'note']);
+    required(req.body, ['customer_id', 'visitor_name', 'visit_date']);
+    const data = pick(req.body, ['customer_id', 'visitor_name', 'visit_date', 'purpose', 'note']);
     const keys = Object.keys(data);
     const rows = await query<Row>(
       `INSERT INTO visitors (${keys.join(', ')})
@@ -94,7 +94,7 @@ visitorsRouter.put(
   '/:id',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const updated = await updateRow('visitors', id, pick(req.body, ['patient_id', 'visitor_name', 'visit_date', 'purpose', 'note']));
+    const updated = await updateRow('visitors', id, pick(req.body, ['customer_id', 'visitor_name', 'visit_date', 'purpose', 'note']));
     if (!updated) throw new HttpError(404, 'Besuch nicht gefunden.');
     res.json(await queryOne<Row>('SELECT * FROM visitors WHERE id = $1', [id]));
   }),
@@ -210,25 +210,25 @@ customFieldsRouter.use(requireAuth);
 customFieldsRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    if (!req.query.patient_id) throw new HttpError(400, 'patient_id ist erforderlich.');
+    if (!req.query.customer_id) throw new HttpError(400, 'customer_id ist erforderlich.');
     res.json(
-      await query<Row>('SELECT * FROM patient_custom_fields WHERE patient_id = $1 ORDER BY id', [
-        Number(req.query.patient_id),
+      await query<Row>('SELECT * FROM customer_custom_fields WHERE customer_id = $1 ORDER BY id', [
+        Number(req.query.customer_id),
       ]),
     );
   }),
 );
 
 customFieldsRouter.put(
-  '/:residentId',
+  '/:customerId',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.params.residentId);
+    const customerId = Number(req.params.customerId);
     const fields = Array.isArray(req.body?.fields) ? req.body.fields : [];
-    await query('DELETE FROM patient_custom_fields WHERE patient_id = $1', [residentId]);
+    await query('DELETE FROM customer_custom_fields WHERE customer_id = $1', [customerId]);
     for (const field of fields) {
       if (!field?.label) continue;
-      await query('INSERT INTO patient_custom_fields (patient_id, label, value) VALUES ($1, $2, $3)', [
-        residentId,
+      await query('INSERT INTO customer_custom_fields (customer_id, label, value) VALUES ($1, $2, $3)', [
+        customerId,
         String(field.label),
         field.value === null || field.value === undefined ? null : String(field.value),
       ]);
@@ -249,28 +249,28 @@ const DISCHARGE_DEFAULTS = [
 ];
 
 dischargeRouter.get(
-  '/:residentId',
+  '/:customerId',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.params.residentId);
-    const resident = await queryOne('SELECT id FROM patients WHERE id = $1', [residentId]);
-    if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
-    const rows = await query<Row>('SELECT id, item, done FROM discharge_checklist WHERE patient_id = $1 ORDER BY id', [residentId]);
+    const customerId = Number(req.params.customerId);
+    const customer = await queryOne('SELECT id FROM customers WHERE id = $1', [customerId]);
+    if (!customer) throw new HttpError(404, 'Kunde/in nicht gefunden.');
+    const rows = await query<Row>('SELECT id, item, done FROM discharge_checklist WHERE customer_id = $1 ORDER BY id', [customerId]);
     res.json(rows.length ? rows : DISCHARGE_DEFAULTS.map((item) => ({ item, done: false })));
   }),
 );
 
 dischargeRouter.put(
-  '/:residentId',
+  '/:customerId',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.params.residentId);
-    const resident = await queryOne('SELECT id FROM patients WHERE id = $1', [residentId]);
-    if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
+    const customerId = Number(req.params.customerId);
+    const customer = await queryOne('SELECT id FROM customers WHERE id = $1', [customerId]);
+    if (!customer) throw new HttpError(404, 'Kunde/in nicht gefunden.');
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
-    await query('DELETE FROM discharge_checklist WHERE patient_id = $1', [residentId]);
+    await query('DELETE FROM discharge_checklist WHERE customer_id = $1', [customerId]);
     for (const item of items) {
       if (!item?.item) continue;
-      await query('INSERT INTO discharge_checklist (patient_id, item, done) VALUES ($1, $2, $3)', [
-        residentId,
+      await query('INSERT INTO discharge_checklist (customer_id, item, done) VALUES ($1, $2, $3)', [
+        customerId,
         String(item.item),
         Boolean(item.done),
       ]);

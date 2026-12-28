@@ -14,7 +14,7 @@ export const invoicesRouter = Router();
 invoicesRouter.use(requireAuth);
 
 const INVOICE_FIELDS = [
-  'patient_id',
+  'customer_id',
   'issue_date',
   'due_date',
   'delivery_date',
@@ -77,15 +77,15 @@ async function completeInvoiceData(client: PoolClient, data: Record<string, unkn
     const value = await getSetting(`invoice_${key}`);
     if (value) data[key] = value;
   }
-  if (data.patient_id) {
+  if (data.customer_id) {
     const result = await client.query<{ first_name: string; last_name: string; address: string | null }>(
-      'SELECT first_name, last_name, address FROM patients WHERE id = $1',
-      [Number(data.patient_id)],
+      'SELECT first_name, last_name, address FROM customers WHERE id = $1',
+      [Number(data.customer_id)],
     );
-    const resident = result.rows[0];
-    if (resident) {
-      if (isMissing(data.recipient_name)) data.recipient_name = `${resident.last_name}, ${resident.first_name}`;
-      if (isMissing(data.recipient_address) && resident.address) data.recipient_address = resident.address;
+    const customer = result.rows[0];
+    if (customer) {
+      if (isMissing(data.recipient_name)) data.recipient_name = `${customer.last_name}, ${customer.first_name}`;
+      if (isMissing(data.recipient_address) && customer.address) data.recipient_address = customer.address;
     }
   }
   if (isMissing(data.delivery_date) && !isMissing(data.issue_date)) data.delivery_date = data.issue_date;
@@ -167,9 +167,9 @@ async function nextInvoiceNumber(client: PoolClient, year: number, reserve: bool
 
 async function getInvoice(id: number): Promise<Row> {
   const invoice = await queryOne<Row>(
-    `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+    `SELECT i.*, r.first_name AS customer_first_name, r.last_name AS customer_last_name,
             ${AMOUNT_SQL}
-     FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
+     FROM invoices i LEFT JOIN customers r ON r.id = i.customer_id
      WHERE i.id = $1`,
     [id],
   );
@@ -190,7 +190,7 @@ async function invoiceDocument(invoice: Row, items: Row[], dunning: boolean): Pr
   const amountNet = Number(invoice.amount_net || 0);
   const amountGross = Number(invoice.amount_gross || 0);
   const amountTax = amountGross - amountNet;
-  const recipientName = invoice.recipient_name || (invoice.resident_last_name ? `${invoice.resident_last_name}, ${invoice.resident_first_name}` : '');
+  const recipientName = invoice.recipient_name || (invoice.customer_last_name ? `${invoice.customer_last_name}, ${invoice.customer_first_name}` : '');
   const recipientAddress = invoice.recipient_address || '';
   const rows = items.map((item) => [
     item.description,
@@ -280,9 +280,9 @@ invoicesRouter.get(
   asyncHandler(async (_req, res) => {
     res.json(
       await query(
-        `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+        `SELECT i.*, r.first_name AS customer_first_name, r.last_name AS customer_last_name,
                 ${AMOUNT_SQL}
-         FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
+         FROM invoices i LEFT JOIN customers r ON r.id = i.customer_id
          ORDER BY i.issue_date DESC, i.id DESC`,
       ),
     );
