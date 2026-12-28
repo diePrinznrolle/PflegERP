@@ -28,7 +28,8 @@ Der automatische Hintergrund-Update-Download ist derzeit für die Windows-Instal
 auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.
 
 PDF-Dokumente lassen sich in der Desktop-Anwendung zuerst als Vorschau öffnen und anschließend
-als PDF speichern.
+als PDF speichern. Beim Update auf 2.3.2 werden bestehende Verknüpfungen automatisch auf
+`patient_id` umgestellt.
 
 ## Module
 
