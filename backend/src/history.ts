@@ -1,15 +1,15 @@
 import type { SessionUser } from './auth';
 import { query } from './db';
 
-export async function logResidentHistory(
-  residentId: number,
+export async function logCustomerHistory(
+  customerId: number,
   action: string,
   details: string,
   user: SessionUser,
 ): Promise<void> {
   await query(
-    `INSERT INTO patient_history (patient_id, user_id, user_name, action, details)
+    `INSERT INTO customer_history (customer_id, user_id, user_name, action, details)
      VALUES ($1, $2, $3, $4, $5)`,
-    [residentId, user.id, user.name, action, details],
+    [customerId, user.id, user.name, action, details],
   );
 }

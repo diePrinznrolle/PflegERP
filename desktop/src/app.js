@@ -724,10 +724,10 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'Tabellen und Feldnamen auf patients, patient_history, patient_custom_fields und patient_id umgestellt',
-  'Ambulante Begriffe und technische Namen auf Patient umgestellt',
+  'Tabellen und Feldnamen auf customers, customer_history, customer_custom_fields und customer_id umgestellt',
+  'Ambulante Begriffe und technische Namen auf Kunde umgestellt',
   'Dokumentationsvorlagen für Hausbesuche angepasst',
-  'Dienstplan-Hinweise für Patient und Adresse ergänzt',
+  'Dienstplan-Hinweise für Kunde und Adresse ergänzt',
   'Rechte und Installationshinweise für ambulante Pflegedienste aktualisiert',
 ];
 
@@ -838,7 +838,7 @@ const MODULES = [
   { id: 'dashboard', label: 'Dashboard', render: renderDashboard, permission: 'dashboard' },
   { id: 'messages', label: 'Nachrichten', render: renderMessages, permission: 'messages' },
   { id: 'notes', label: 'Notizblock', render: renderNotes, permission: 'notes' },
-  { id: 'residents', label: 'Patientenakte', render: renderResidents, permission: 'residents' },
+  { id: 'customers', label: 'Kundenakte', render: renderCustomers, permission: 'customers' },
   { id: 'visitors', label: 'Besucherprotokoll', render: renderVisitors, permission: 'visitors' },
   { id: 'activities', label: 'Aktivitäten', render: renderActivities, permission: 'activities' },
   { id: 'staff', label: 'Personal', render: renderStaff, permission: 'staff' },
@@ -846,7 +846,7 @@ const MODULES = [
   { id: 'documentation', label: 'Dokumentation', render: renderDocumentation, permission: 'documentation' },
   { id: 'templates', label: 'Vorlagen', render: renderTemplates, permission: 'documentation' },
   { id: 'tasks', label: 'Aufgaben', render: renderTasks, permission: 'tasks' },
-  { id: 'attachments', label: 'Anhänge', render: renderAttachments, permission: 'residents' },
+  { id: 'attachments', label: 'Anhänge', render: renderAttachments, permission: 'customers' },
   { id: 'notifications', label: 'Benachrichtigungen', render: renderNotifications, permission: 'dashboard' },
   { id: 'invoices', label: 'Abrechnung', render: renderInvoices, permission: 'invoices' },
   { id: 'reports', label: 'Berichte', render: renderReports, permission: 'reports' },
@@ -861,7 +861,7 @@ let currentView = 'dashboard';
 
 const NAV_CATEGORIES = [
   { id: 'overview', label: 'Übersicht', modules: ['dashboard', 'tasks', 'notifications', 'messages', 'notes'] },
-  { id: 'care', label: 'Patienten & Pflege', modules: ['residents', 'visitors', 'activities', 'documentation', 'templates', 'attachments'] },
+  { id: 'care', label: 'Kunden & Pflege', modules: ['customers', 'visitors', 'activities', 'documentation', 'templates', 'attachments'] },
   { id: 'staff', label: 'Personal & Planung', modules: ['staff', 'shifts'] },
   { id: 'management', label: 'Verwaltung & Finanzen', modules: ['invoices', 'reports', 'assets'] },
   { id: 'quality', label: 'Qualität & System', modules: ['qm', 'users', 'audit'] },
@@ -1031,7 +1031,7 @@ async function renderDashboard() {
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Dashboard</h2></div>
     <div class="cards">
-      ${card('Patienten aktiv', d.residents.count)}
+      ${card('Kunden aktiv', d.customers.count)}
       ${card('Mitarbeiter aktiv', d.staff.count)}
       ${card('Schichten heute', d.shiftsToday.count)}
       ${isManagement ? card('Offene Rechnungen', d.openInvoices.count) : ''}
@@ -1054,7 +1054,7 @@ async function renderDashboard() {
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.entry_date) },
-        { label: 'Patient/in', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
+        { label: 'Kunde/in', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Autor', render: (r) => esc(r.author_name || '–') },
@@ -1064,9 +1064,9 @@ async function renderDashboard() {
     )}`;
 }
 
-/* ---------- Patientakte ---------- */
+/* ---------- Kundeakte ---------- */
 
-const residentFields = [
+const customerFields = [
   { name: 'first_name', label: 'Vorname', required: true },
   { name: 'last_name', label: 'Nachname', required: true },
   { name: 'birth_date', label: 'Geburtsdatum', type: 'date' },
@@ -1083,7 +1083,7 @@ const residentFields = [
 ];
 
 const HISTORY_LABELS = {
-  CREATED: 'Patient/in angelegt',
+  CREATED: 'Kunde/in angelegt',
   UPDATED: 'Stammdaten bearbeitet',
   ARCHIVED: 'Archiviert',
   UNARCHIVED: 'Wiederhergestellt',
@@ -1098,25 +1098,25 @@ const HISTORY_LABELS = {
   DOCUMENTATION_DELETED: 'Dokumentation gelöscht',
 };
 
-let residentsShowArchived = false;
-let residentsShowTrash = false;
+let customersShowArchived = false;
+let customersShowTrash = false;
 
-async function renderResidents() {
+async function renderCustomers() {
   const rows = await api(
-    residentsShowTrash
-      ? '/api/residents?trashed=true'
-      : residentsShowArchived
-        ? '/api/residents?archived=true'
-        : '/api/residents',
+    customersShowTrash
+      ? '/api/customers?trashed=true'
+      : customersShowArchived
+        ? '/api/customers?archived=true'
+        : '/api/customers',
   );
   const isGF = state.user?.role === 'GESCHAEFTSFUEHRUNG';
   document.querySelector('#content').innerHTML = `
-    <div class="page-header"><h2>Patientenakte</h2><div>${!residentsShowTrash ? '<button class="secondary" id="btn-export">CSV-Export</button> <button class="secondary" id="btn-import">CSV-Import</button> ' : ''} ${isGF && !residentsShowTrash ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''} ${!residentsShowTrash ? `<button class="secondary" id="btn-archived">${residentsShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> ` : ''}<button class="secondary" id="btn-trash">${residentsShowTrash ? 'Aktive anzeigen' : 'Papierkorb'}</button> ${!residentsShowTrash ? '<button class="primary" id="btn-add">+ Neuer Patient</button>' : ''}</div></div>
+    <div class="page-header"><h2>Kundenakte</h2><div>${!customersShowTrash ? '<button class="secondary" id="btn-export">CSV-Export</button> <button class="secondary" id="btn-import">CSV-Import</button> ' : ''} ${isGF && !customersShowTrash ? '<button class="secondary" id="btn-bulk-archive">Ausgewählte archivieren</button> ' : ''} ${!customersShowTrash ? `<button class="secondary" id="btn-archived">${customersShowArchived ? 'Aktive anzeigen' : 'Archivierte anzeigen'}</button> ` : ''}<button class="secondary" id="btn-trash">${customersShowTrash ? 'Aktive anzeigen' : 'Papierkorb'}</button> ${!customersShowTrash ? '<button class="primary" id="btn-add">+ Neuer Kunde</button>' : ''}</div></div>
     ${tableHTML(
       [
         {
           label: '',
-          render: (r) => (isGF && !residentsShowTrash ? `<input type="checkbox" class="resident-select" data-id="${r.id}" aria-label="Auswählen" />` : ''),
+          render: (r) => (isGF && !customersShowTrash ? `<input type="checkbox" class="customer-select" data-id="${r.id}" aria-label="Auswählen" />` : ''),
         },
         { label: 'Name', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Geburtsdatum', render: (r) => formatDate(r.birth_date) },
@@ -1128,7 +1128,7 @@ async function renderResidents() {
           label: '',
           className: 'actions',
           render: (r) => {
-            if (residentsShowTrash) {
+            if (customersShowTrash) {
               return isGF
                 ? `<button class="secondary small extra" data-id="${r.id}" data-action="restore">Wiederherstellen</button>`
                 : '';
@@ -1147,8 +1147,8 @@ async function renderResidents() {
   if (exportBtn) {
     exportBtn.onclick = async () => {
       try {
-        const csv = await fetchText('/api/export/residents.csv');
-        await saveTextFile('patienten.csv', csv);
+        const csv = await fetchText('/api/export/customers.csv');
+        await saveTextFile('customeren.csv', csv);
       } catch (error) {
         toast(error.message);
       }
@@ -1157,31 +1157,31 @@ async function renderResidents() {
   const archivedBtn = document.querySelector('#btn-archived');
   if (archivedBtn) {
     archivedBtn.onclick = () => {
-      residentsShowTrash = false;
-      residentsShowArchived = !residentsShowArchived;
-      navigate('residents');
+      customersShowTrash = false;
+      customersShowArchived = !customersShowArchived;
+      navigate('customers');
     };
   }
   const trashBtn = document.querySelector('#btn-trash');
   if (trashBtn) {
     trashBtn.onclick = () => {
-      residentsShowArchived = false;
-      residentsShowTrash = !residentsShowTrash;
-      navigate('residents');
+      customersShowArchived = false;
+      customersShowTrash = !customersShowTrash;
+      navigate('customers');
     };
   }
   const bulkArchiveBtn = document.querySelector('#btn-bulk-archive');
   if (bulkArchiveBtn) {
     bulkArchiveBtn.onclick = async () => {
-      const ids = [...document.querySelectorAll('.resident-select:checked')].map((input) => Number(input.dataset.id));
+      const ids = [...document.querySelectorAll('.customer-select:checked')].map((input) => Number(input.dataset.id));
       if (!ids.length) {
-        toast('Bitte zuerst Patienten auswählen.');
+        toast('Bitte zuerst Kunden auswählen.');
         return;
       }
       try {
-        await Promise.all(ids.map((id) => api(`/api/residents/${id}/archive`, { method: 'POST' })));
-        toast(`${ids.length} Patienten archiviert.`);
-        navigate('residents');
+        await Promise.all(ids.map((id) => api(`/api/customers/${id}/archive`, { method: 'POST' })));
+        toast(`${ids.length} Kunden archiviert.`);
+        navigate('customers');
       } catch (error) {
         toast(error.message);
       }
@@ -1197,7 +1197,7 @@ async function renderResidents() {
       if (!file) return;
       const csv = await file.text();
       try {
-        const preview = await api('/api/import/residents/preview', { method: 'POST', body: { csv } });
+        const preview = await api('/api/import/customers/preview', { method: 'POST', body: { csv } });
         showImportPreview(csv, preview);
       } catch (error) {
         toast(error.message);
@@ -1208,50 +1208,50 @@ async function renderResidents() {
   const addBtn = document.querySelector('#btn-add');
   if (addBtn) {
     addBtn.onclick = () =>
-      formModal('Neuer Patient', residentFields, { active: true }, async (data) => {
-        const result = await api('/api/residents', { method: 'POST', body: data });
-        toast(result.warning || 'Patient/in angelegt.');
-        navigate('residents');
+      formModal('Neuer Kunde', customerFields, { active: true }, async (data) => {
+        const result = await api('/api/customers', { method: 'POST', body: data });
+        toast(result.warning || 'Kunde/in angelegt.');
+        navigate('customers');
       });
   }
   bindActions(rows, {
     onEdit: (row) =>
-      formModal('Patient/in bearbeiten', residentFields, row, async (data) => {
-        await api(`/api/residents/${row.id}`, { method: 'PUT', body: data });
+      formModal('Kunde/in bearbeiten', customerFields, row, async (data) => {
+        await api(`/api/customers/${row.id}`, { method: 'PUT', body: data });
         toast('Änderungen gespeichert.');
-        navigate('residents');
+        navigate('customers');
       }),
-    onDelete: (row) => api(`/api/residents/${row.id}`, { method: 'DELETE' }),
+    onDelete: (row) => api(`/api/customers/${row.id}`, { method: 'DELETE' }),
     onExtra: async (row, btn) => {
       if (btn.dataset.action === 'restore') {
-        await api(`/api/residents/${row.id}/restore`, { method: 'POST' });
-        toast('Patient/in aus dem Papierkorb wiederhergestellt.');
-        navigate('residents');
+        await api(`/api/customers/${row.id}/restore`, { method: 'POST' });
+        toast('Kunde/in aus dem Papierkorb wiederhergestellt.');
+        navigate('customers');
         return;
       }
       if (btn.dataset.action === 'archive') {
-        await api(`/api/residents/${row.id}/archive`, { method: 'POST' });
-        toast('Patient/in archiviert.');
-        navigate('residents');
+        await api(`/api/customers/${row.id}/archive`, { method: 'POST' });
+        toast('Kunde/in archiviert.');
+        navigate('customers');
         return;
       }
       if (btn.dataset.action === 'unarchive') {
-        await api(`/api/residents/${row.id}/unarchive`, { method: 'POST' });
-        toast('Patient/in wiederhergestellt.');
-        navigate('residents');
+        await api(`/api/customers/${row.id}/unarchive`, { method: 'POST' });
+        toast('Kunde/in wiederhergestellt.');
+        navigate('customers');
         return;
       }
-      showResidentDetail(row.id);
+      showCustomerDetail(row.id);
     },
-    deleteConfirm: 'Patient/in wirklich endgültig löschen? Alle zugehörigen Daten werden dabei gelöscht. Archivieren ist die bessere Option, wenn die Daten erhalten bleiben sollen.',
+    deleteConfirm: 'Kunde/in wirklich endgültig löschen? Alle zugehörigen Daten werden dabei gelöscht. Archivieren ist die bessere Option, wenn die Daten erhalten bleiben sollen.',
   });
 }
 
-function showImportPreview(csv, preview, kind = 'residents') {
+function showImportPreview(csv, preview, kind = 'customers') {
   const modal = document.querySelector('#modal');
   modal.innerHTML = `
     <div class="modal-box">
-      <h2>${kind === 'staff' ? 'Personal importieren' : 'Patienten importieren'}</h2>
+      <h2>${kind === 'staff' ? 'Personal importieren' : 'Kunden importieren'}</h2>
       <p><strong>${preview.rows.length}</strong> gültige Zeilen werden importiert.</p>
       ${preview.errors.length ? `<div class="error"><strong>Hinweise:</strong><ul>${preview.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       <div class="form-actions">
@@ -1268,7 +1268,7 @@ function showImportPreview(csv, preview, kind = 'residents') {
         const result = await api(`/api/import/${kind}/confirm`, { method: 'POST', body: { csv } });
         closeModal();
         toast(`${result.imported} Einträge importiert.${result.errors.length ? ` ${result.errors.length} Hinweis(se).` : ''}`);
-        navigate(kind === 'staff' ? 'staff' : 'residents');
+        navigate(kind === 'staff' ? 'staff' : 'customers');
       } catch (error) {
         toast(error.message);
       }
@@ -1276,43 +1276,43 @@ function showImportPreview(csv, preview, kind = 'residents') {
   }
 }
 
-async function showResidentDetail(id) {
-  const residents = await api('/api/residents?patient_id=' + id);
-  const resident = residents[0];
-  if (!resident) {
-    toast('Patient/in nicht gefunden.');
+async function showCustomerDetail(id) {
+  const customers = await api('/api/customers?customer_id=' + id);
+  const customer = customers[0];
+  if (!customer) {
+    toast('Kunde/in nicht gefunden.');
     return;
   }
   const [vitals, entries, history, completeness, admission, customFields, discharge, stats] = await Promise.all([
-    api('/api/vital-signs?patient_id=' + id),
-    api('/api/documentation?patient_id=' + id),
-    api(`/api/residents/${id}/history`),
-    api(`/api/residents/${id}/completeness`),
+    api('/api/vital-signs?customer_id=' + id),
+    api('/api/documentation?customer_id=' + id),
+    api(`/api/customers/${id}/history`),
+    api(`/api/customers/${id}/completeness`),
     api(`/api/admission/${id}`),
-    api(`/api/custom-fields?patient_id=${id}`),
+    api(`/api/custom-fields?customer_id=${id}`),
     api(`/api/discharge/${id}`),
-    api('/api/vital-signs/stats?patient_id=' + id),
+    api('/api/vital-signs/stats?customer_id=' + id),
   ]);
   document.querySelector('#content').innerHTML = `
     <div class="page-header">
-      <h2>${esc(resident.last_name)}, ${esc(resident.first_name)}</h2>
+      <h2>${esc(customer.last_name)}, ${esc(customer.first_name)}</h2>
       <div>
         <button class="secondary" id="btn-back">← Zurück</button>
-        <button class="secondary" id="btn-print-resident">Vorschau / PDF</button>
+        <button class="secondary" id="btn-print-customer">Vorschau / PDF</button>
         <button class="secondary" id="btn-emergency-card">Notfallkarte Vorschau</button>
-        <button class="secondary" id="btn-export-resident">Gesamtexport</button>
+        <button class="secondary" id="btn-export-customer">Gesamtexport</button>
         <button class="secondary" id="btn-vitals-export">Vitalwerte CSV</button>
         <button class="secondary" id="btn-documentation-export">Dokumentation CSV</button>
         <button class="secondary" id="btn-history-export">Historie CSV</button>
       </div>
     </div>
-    <p class="subtitle">Geburtsdatum: ${esc(formatDate(resident.birth_date))}${resident.diagnosis ? ' · Diagnose: ' + esc(resident.diagnosis) : ''}</p>
+    <p class="subtitle">Geburtsdatum: ${esc(formatDate(customer.birth_date))}${customer.diagnosis ? ' · Diagnose: ' + esc(customer.diagnosis) : ''}</p>
     <div class="emergency-box">
       <h3>Notfalldaten</h3>
-      <p><strong>Notfallkontakt:</strong> ${esc(resident.emergency_contact_name || '–')}</p>
-      <p><strong>Notfalltelefon:</strong> ${esc(resident.emergency_contact_phone || '–')}</p>
-      <p><strong>Allergien:</strong> ${esc(resident.allergies || '–')}</p>
-      <p><strong>Notfallhinweise:</strong> ${esc(resident.emergency_notes || '–')}</p>
+      <p><strong>Notfallkontakt:</strong> ${esc(customer.emergency_contact_name || '–')}</p>
+      <p><strong>Notfalltelefon:</strong> ${esc(customer.emergency_contact_phone || '–')}</p>
+      <p><strong>Allergien:</strong> ${esc(customer.allergies || '–')}</p>
+      <p><strong>Notfallhinweise:</strong> ${esc(customer.emergency_notes || '–')}</p>
     </div>
     <div class="completeness ${completeness.complete ? 'ok' : 'missing'}">
       <strong>Aktenprüfung:</strong>
@@ -1378,53 +1378,53 @@ async function showResidentDetail(id) {
       history,
       'Noch keine Änderungen protokolliert.',
     )}`;
-  document.querySelector('#btn-back').onclick = () => navigate('residents');
-  document.querySelector('#btn-print-resident').onclick = async () => {
+  document.querySelector('#btn-back').onclick = () => navigate('customers');
+  document.querySelector('#btn-print-customer').onclick = async () => {
     try {
-      const html = await fetchText(`/api/residents/${id}/print`);
-      const filename = `Patientenakte_${resident.last_name}_${resident.first_name}.pdf`;
-      showDocumentPreview(`Patientenakte ${resident.last_name}, ${resident.first_name}`, filename, html);
+      const html = await fetchText(`/api/customers/${id}/print`);
+      const filename = `Kundenakte_${customer.last_name}_${customer.first_name}.pdf`;
+      showDocumentPreview(`Kundenakte ${customer.last_name}, ${customer.first_name}`, filename, html);
     } catch (error) {
       toast(error.message);
     }
   };
-  document.querySelector('#btn-export-resident').onclick = async () => {
+  document.querySelector('#btn-export-customer').onclick = async () => {
     try {
-      const json = await fetchText(`/api/residents/${id}/export`);
-      await saveTextFile(`Patient_${resident.last_name}_${resident.first_name}_Export.json`, json);
+      const json = await fetchText(`/api/customers/${id}/export`);
+      await saveTextFile(`Kunde_${customer.last_name}_${customer.first_name}_Export.json`, json);
     } catch (error) {
       toast(error.message);
     }
   };
   document.querySelector('#btn-emergency-card').onclick = async () => {
     try {
-      const html = await fetchText(`/api/residents/${id}/emergency-card`);
-      const filename = `Notfallkarte_${resident.last_name}_${resident.first_name}.pdf`;
-      showDocumentPreview(`Notfallkarte ${resident.last_name}, ${resident.first_name}`, filename, html);
+      const html = await fetchText(`/api/customers/${id}/emergency-card`);
+      const filename = `Notfallkarte_${customer.last_name}_${customer.first_name}.pdf`;
+      showDocumentPreview(`Notfallkarte ${customer.last_name}, ${customer.first_name}`, filename, html);
     } catch (error) {
       toast(error.message);
     }
   };
   document.querySelector('#btn-vitals-export').onclick = async () => {
     try {
-      const csv = await fetchText('/api/export/vital-signs.csv?patient_id=' + id);
-      await saveTextFile(`Vitalwerte_${resident.last_name}_${resident.first_name}.csv`, csv);
+      const csv = await fetchText('/api/export/vital-signs.csv?customer_id=' + id);
+      await saveTextFile(`Vitalwerte_${customer.last_name}_${customer.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
     }
   };
   document.querySelector('#btn-documentation-export').onclick = async () => {
     try {
-      const csv = await fetchText('/api/export/documentation.csv?patient_id=' + id);
-      await saveTextFile(`Dokumentation_${resident.last_name}_${resident.first_name}.csv`, csv);
+      const csv = await fetchText('/api/export/documentation.csv?customer_id=' + id);
+      await saveTextFile(`Dokumentation_${customer.last_name}_${customer.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
     }
   };
   document.querySelector('#btn-history-export').onclick = async () => {
     try {
-      const csv = await fetchText('/api/export/history.csv?patient_id=' + id);
-      await saveTextFile(`Aenderungshistorie_${resident.last_name}_${resident.first_name}.csv`, csv);
+      const csv = await fetchText('/api/export/history.csv?customer_id=' + id);
+      await saveTextFile(`Aenderungshistorie_${customer.last_name}_${customer.first_name}.csv`, csv);
     } catch (error) {
       toast(error.message);
     }
@@ -1472,7 +1472,7 @@ async function showResidentDetail(id) {
       try {
         await api(`/api/custom-fields/${id}`, { method: 'PUT', body: { fields } });
         toast('Zusatzfelder gespeichert.');
-        showResidentDetail(id);
+        showCustomerDetail(id);
       } catch (error) {
         toast(error.message);
       }
@@ -1492,13 +1492,13 @@ async function showResidentDetail(id) {
       }
     };
   });
-  document.querySelector('#btn-vital-add').onclick = () => vitalFieldsModal(resident.id);
+  document.querySelector('#btn-vital-add').onclick = () => vitalFieldsModal(customer.id);
   renderVitalCharts(vitals);
   document.querySelectorAll('#content button.delete').forEach((btn) => {
     btn.onclick = async () => {
       if (!confirm('Messung wirklich löschen?')) return;
       await api('/api/vital-signs/' + btn.dataset.id, { method: 'DELETE' });
-      showResidentDetail(id);
+      showCustomerDetail(id);
     };
   });
 }
@@ -1590,7 +1590,7 @@ function renderVitalCharts(vitals) {
   ].join('');
 }
 
-function vitalFieldsModal(residentId) {
+function vitalFieldsModal(customerId) {
   formModal(
     'Vitalwerte erfassen',
     [
@@ -1604,9 +1604,9 @@ function vitalFieldsModal(residentId) {
     ],
     { measured_at: today() },
     async (data) => {
-      await api('/api/vital-signs', { method: 'POST', body: { ...data, patient_id: residentId } });
+      await api('/api/vital-signs', { method: 'POST', body: { ...data, customer_id: customerId } });
       toast('Messung gespeichert.');
-      showResidentDetail(residentId);
+      showCustomerDetail(customerId);
     },
   );
 }
@@ -1693,14 +1693,14 @@ async function renderVisitors() {
     view: 'visitors',
     endpoint: '/api/visitors',
     fields: async () => {
-      const residents = await api('/api/residents');
+      const customers = await api('/api/customers');
       return [
         {
-          name: 'patient_id',
-          label: 'Patient/in',
+          name: 'customer_id',
+          label: 'Kunde/in',
           type: 'select',
           required: true,
-          options: residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
+          options: customers.map((customer) => ({ value: customer.id, label: `${customer.last_name}, ${customer.first_name}` })),
         },
         { name: 'visitor_name', label: 'Besucher/in', required: true },
         { name: 'visit_date', label: 'Datum', type: 'date', required: true },
@@ -1710,7 +1710,7 @@ async function renderVisitors() {
     },
     columns: [
       { label: 'Datum', render: (row) => formatDate(row.visit_date) },
-      { label: 'Patient/in', render: (row) => esc(`${row.resident_last_name}, ${row.resident_first_name}`) },
+      { label: 'Kunde/in', render: (row) => esc(`${row.customer_last_name}, ${row.customer_first_name}`) },
       { label: 'Besucher/in', render: (row) => esc(row.visitor_name) },
       { label: 'Anlass', render: (row) => esc(row.purpose || '–') },
       { label: 'Notiz', render: (row) => esc(row.note || '–') },
@@ -1928,7 +1928,7 @@ async function shiftFields() {
       type: 'select',
       options: Object.entries(SHIFT_LABELS).map(([value, text]) => ({ value, label: text })),
     },
-    { name: 'note', label: 'Notiz / Patient / Adresse' },
+    { name: 'note', label: 'Notiz / Kunde / Adresse' },
   ];
 }
 
@@ -2143,7 +2143,7 @@ async function renderShiftsWeek() {
 /* ---------- Dokumentation ---------- */
 
 async function documentationFields(templates = []) {
-  const residents = await api('/api/residents');
+  const customers = await api('/api/customers');
   return [
     {
       name: 'template',
@@ -2155,11 +2155,11 @@ async function documentationFields(templates = []) {
       ],
     },
     {
-      name: 'patient_id',
-      label: 'Patient/in',
+      name: 'customer_id',
+      label: 'Kunde/in',
       type: 'select',
       required: true,
-      options: residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+      options: customers.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
     },
     { name: 'entry_date', label: 'Datum', type: 'date', required: true },
     {
@@ -2196,7 +2196,7 @@ async function renderDocumentation() {
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.entry_date) },
-        { label: 'Patient/in', render: (r) => esc(`${r.resident_last_name}, ${r.resident_first_name}`) },
+        { label: 'Kunde/in', render: (r) => esc(`${r.customer_last_name}, ${r.customer_first_name}`) },
         { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Autor', render: (r) => esc(r.author_name || '–') },
@@ -2290,16 +2290,16 @@ function taskRepeatRank(repeat) {
 }
 
 async function renderTasks() {
-  const [rows, residents, users] = await Promise.all([api('/api/tasks'), api('/api/residents'), api('/api/users')]);
+  const [rows, customers, users] = await Promise.all([api('/api/tasks'), api('/api/customers'), api('/api/users')]);
   const fields = [
     { name: 'title', label: 'Titel', required: true },
     {
-      name: 'patient_id',
-      label: 'Patient/in (optional)',
+      name: 'customer_id',
+      label: 'Kunde/in (optional)',
       type: 'select',
       options: [
         { value: '', label: '– keine Zuordnung –' },
-        ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+        ...customers.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
       ],
     },
     { name: 'due_date', label: 'Fällig am', type: 'date' },
@@ -2371,7 +2371,7 @@ async function renderTasks() {
     ${tableHTML(
       [
         { label: 'Titel', render: (r) => esc(r.title) },
-        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Kunde/in', render: (r) => esc(r.customer_last_name ? `${r.customer_last_name}, ${r.customer_first_name}` : '–') },
         { label: 'Zugewiesen an', render: (r) => esc(r.assignee_name || '–') },
         { label: 'Fällig am', render: (r) => formatDate(r.due_date) },
         {
@@ -2457,7 +2457,7 @@ async function renderNotifications() {
     ${tableHTML(
       [
         { label: 'Titel', render: (r) => esc(r.title) },
-        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Kunde/in', render: (r) => esc(r.customer_last_name ? `${r.customer_last_name}, ${r.customer_first_name}` : '–') },
         { label: 'Fällig am', render: (r) => esc(r.due_date) },
       ],
       d.dueTasks,
@@ -2511,18 +2511,18 @@ async function saveBinaryFile(filename, base64) {
 }
 
 async function renderAttachments() {
-  const [files, residents] = await Promise.all([
-    api('/api/attachments' + (attachmentsFilter ? '?patient_id=' + attachmentsFilter : '')),
-    api('/api/residents'),
+  const [files, customers] = await Promise.all([
+    api('/api/attachments' + (attachmentsFilter ? '?customer_id=' + attachmentsFilter : '')),
+    api('/api/customers'),
   ]);
-  const residentOptions = [
+  const customerOptions = [
     { value: '', label: '– alle –' },
-    ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+    ...customers.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
   ];
   document.querySelector('#content').innerHTML = `
     <div class="page-header"><h2>Dokumenten-Anhänge</h2><div>
-      <select id="filter-resident" style="width:auto;margin-right:0.5rem">
-        ${residentOptions
+      <select id="filter-customer" style="width:auto;margin-right:0.5rem">
+        ${customerOptions
           .map((o) => `<option value="${o.value}" ${String(o.value) === String(attachmentsFilter) ? 'selected' : ''}>${esc(o.label)}</option>`)
           .join('')}
       </select>
@@ -2530,7 +2530,7 @@ async function renderAttachments() {
     ${tableHTML(
       [
         { label: 'Dateiname', render: (r) => esc(r.file_name) },
-        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Kunde/in', render: (r) => esc(r.customer_last_name ? `${r.customer_last_name}, ${r.customer_first_name}` : '–') },
         { label: 'Typ', render: (r) => esc(r.file_type || '–') },
         { label: 'Größe', render: (r) => esc(`${Number(r.size || 0)} Bytes`) },
         { label: 'Hochgeladen', render: (r) => esc(new Date(r.created_at).toLocaleString('de-DE')) },
@@ -2547,7 +2547,7 @@ async function renderAttachments() {
       files,
       'Keine Anhänge vorhanden.',
     )}`;
-  document.querySelector('#filter-resident').onchange = (event) => {
+  document.querySelector('#filter-customer').onchange = (event) => {
     attachmentsFilter = event.target.value;
     renderAttachments();
   };
@@ -2556,11 +2556,11 @@ async function renderAttachments() {
       'Datei hochladen',
       [
         {
-          name: 'patient_id',
-          label: 'Patient/in',
+          name: 'customer_id',
+          label: 'Kunde/in',
           type: 'select',
           required: true,
-          options: residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
+          options: customers.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` })),
         },
       ],
       {},
@@ -2572,7 +2572,7 @@ async function renderAttachments() {
         await api('/api/attachments', {
           method: 'POST',
           body: {
-            patient_id: data.patient_id,
+            customer_id: data.customer_id,
             file_name: file.name,
             file_type: file.type || 'application/octet-stream',
             content_base64: base64,
@@ -2643,13 +2643,13 @@ async function renderAttachments() {
 const INVOICE_STATUSES = ['ENTWURF', 'OFFEN', 'BEZAHLT', 'STORNIERT'];
 
 async function invoiceFields() {
-  const residents = await api('/api/residents');
+  const customers = await api('/api/customers');
   return [
     {
-      name: 'patient_id',
-      label: 'Patient/in (optional)',
+      name: 'customer_id',
+      label: 'Kunde/in (optional)',
       type: 'select',
-      options: [{ value: '', label: '– keine Zuordnung –' }, ...residents.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` }))],
+      options: [{ value: '', label: '– keine Zuordnung –' }, ...customers.map((r) => ({ value: r.id, label: `${r.last_name}, ${r.first_name}` }))],
     },
     { name: 'supplier_name', label: 'Leistender Unternehmer (automatisch)', required: true, readonly: true },
     { name: 'supplier_address', label: 'Anschrift des leistenden Unternehmers (automatisch)', type: 'textarea', required: true, readonly: true },
@@ -2689,7 +2689,7 @@ async function renderInvoices() {
     ${tableHTML(
       [
         { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
-        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Kunde/in', render: (r) => esc(r.customer_last_name ? `${r.customer_last_name}, ${r.customer_first_name}` : '–') },
         { label: 'Ausgestellt', render: (r) => formatDate(r.issue_date) },
         { label: 'Fällig', render: (r) => formatDate(r.due_date) },
         { label: 'Status', render: (r) => invoiceBadge(r.status) },
@@ -2854,7 +2854,7 @@ async function renderReports() {
     ${tableHTML(
       [
         { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
-        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Kunde/in', render: (r) => esc(r.customer_last_name ? `${r.customer_last_name}, ${r.customer_first_name}` : '–') },
         { label: 'Fällig', render: (r) => formatDate(r.due_date) },
         { label: 'Brutto', render: (r) => euro(r.amount_gross) },
       ],
@@ -3222,7 +3222,7 @@ async function renderAudit() {
 /* ---------- Einstellungen ---------- */
 
 const BACKUP_RESTORE_GROUPS = [
-  { key: 'patients', label: 'Patienten und zugehörige Daten', tables: ['patients', 'patient_history', 'admission_checklist', 'discharge_checklist', 'patient_custom_fields', 'visitors', 'attachments'] },
+  { key: 'customers', label: 'Kunden und zugehörige Daten', tables: ['customers', 'customer_history', 'admission_checklist', 'discharge_checklist', 'customer_custom_fields', 'visitors', 'attachments'] },
   { key: 'vital', label: 'Vitalwerte', tables: ['vital_signs'] },
   { key: 'documentation', label: 'Dokumentation', tables: ['documentation_entries', 'documentation_templates'] },
   { key: 'tasks', label: 'Aufgaben', tables: ['tasks'] },
@@ -3526,12 +3526,12 @@ function hideSearchResults() {
 }
 
 function renderSearchResults(results, query) {
-  const button = (type, id, text, residentId = '') =>
-    `<button type="button" data-type="${type}" data-id="${id}" data-resident="${residentId}">${esc(text)}</button>`;
+  const button = (type, id, text, customerId = '') =>
+    `<button type="button" data-type="${type}" data-id="${id}" data-customer="${customerId}">${esc(text)}</button>`;
   const groups = [
-    results.residents.length
-      ? `<strong>Patient</strong>${results.residents
-          .map((row) => button('resident', row.id, `${row.last_name}, ${row.first_name}`))
+    results.customers.length
+      ? `<strong>Kunde</strong>${results.customers
+          .map((row) => button('customer', row.id, `${row.last_name}, ${row.first_name}`))
           .join('')}`
       : '',
     results.staff.length
@@ -3544,7 +3544,7 @@ function renderSearchResults(results, query) {
       : '',
     results.documentation.length
       ? `<strong>Dokumentation</strong>${results.documentation
-          .map((row) => button('documentation', row.id, row.title, row.patient_id))
+          .map((row) => button('documentation', row.id, row.title, row.customer_id))
           .join('')}`
       : '',
     results.invoices?.length
@@ -3554,7 +3554,7 @@ function renderSearchResults(results, query) {
       : '',
     results.attachments?.length
       ? `<strong>Anhänge</strong>${results.attachments
-          .map((row) => button('attachment', row.id, row.file_name, row.patient_id))
+          .map((row) => button('attachment', row.id, row.file_name, row.customer_id))
           .join('')}`
       : '',
   ].filter(Boolean);
@@ -3590,10 +3590,10 @@ searchResults.onclick = (event) => {
   if (!button) return;
   hideSearchResults();
   searchInput.value = '';
-  if (button.dataset.type === 'resident') {
-    showResidentDetail(Number(button.dataset.id));
+  if (button.dataset.type === 'customer') {
+    showCustomerDetail(Number(button.dataset.id));
   } else if (button.dataset.type === 'documentation') {
-    showResidentDetail(Number(button.dataset.resident));
+    showCustomerDetail(Number(button.dataset.customer));
   } else if (button.dataset.type === 'invoice') {
     navigate('invoices');
   } else if (button.dataset.type === 'attachment') {

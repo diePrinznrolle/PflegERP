@@ -98,7 +98,7 @@ interface ImportResult {
   errors: string[];
 }
 
-function parseResidentsCsv(csv: string): ImportResult {
+function parseCustomersCsv(csv: string): ImportResult {
   const table = parseCsv(csv);
   if (table.length < 2) throw new HttpError(400, 'Die CSV enthält keine Datenzeilen.');
   const header = table[0].map((cell) => cell.trim());
@@ -230,21 +230,21 @@ importRouter.post(
 );
 
 importRouter.post(
-  '/residents/preview',
+  '/customers/preview',
   asyncHandler(async (req, res) => {
-    res.json(parseResidentsCsv(String(req.body?.csv ?? '')));
+    res.json(parseCustomersCsv(String(req.body?.csv ?? '')));
   }),
 );
 
 importRouter.post(
-  '/residents/confirm',
+  '/customers/confirm',
   asyncHandler(async (req, res) => {
-    const { rows, errors } = parseResidentsCsv(String(req.body?.csv ?? ''));
+    const { rows, errors } = parseCustomersCsv(String(req.body?.csv ?? ''));
     let imported = 0;
     for (const row of rows) {
       if (row.active === null || row.active === undefined) row.active = true;
       const existing = await query(
-        `SELECT id FROM patients WHERE first_name = $1 AND last_name = $2
+        `SELECT id FROM customers WHERE first_name = $1 AND last_name = $2
          AND (birth_date IS NOT DISTINCT FROM $3)`,
         [row.first_name, row.last_name, row.birth_date ?? null],
       );
@@ -254,7 +254,7 @@ importRouter.post(
       }
       const keys = Object.keys(row);
       await query(
-        `INSERT INTO patients (${keys.join(', ')})
+        `INSERT INTO customers (${keys.join(', ')})
          VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})`,
         keys.map((key) => row[key]),
       );

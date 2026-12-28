@@ -52,7 +52,7 @@ auf deinem eigenen Gerät:
 Wenn ein Update verfügbar ist, erscheint ein Hinweis unten links. Dort kannst du das Update
 downloaden und installieren. Alternativ lädst du den Installer manuell von der Release-Seite.
 
-**Update 2.3.2: Umstellung auf ambulante Pflegedienste:** Die Datenbanktabellen und technischen Feldnamen wurden auf `patients`, `patient_history`, `patient_custom_fields` und `patient_id` umgestellt. Bestehende Daten werden durch eine Migration übernommen. Alle sichtbaren Texte verwenden jetzt durchgehend „Patient“. Dokumentationsvorlagen und Dienstplan-Hinweise sind für Hausbesuche angepasst. Rechte und diese Installationsanleitung wurden für ambulante Pflegedienste aktualisiert.
+**Update 2.3.2: Umstellung auf ambulante Pflegedienste:** Die Datenbanktabellen und technischen Feldnamen wurden auf `customers`, `customer_history`, `customer_custom_fields` und `customer_id` umgestellt. Bestehende Daten werden durch eine Migration übernommen. Alle sichtbaren Texte verwenden jetzt durchgehend „Kunde“. Dokumentationsvorlagen und Dienstplan-Hinweise sind für Hausbesuche angepasst. Rechte und diese Installationsanleitung wurden für ambulante Pflegedienste aktualisiert.
 
 **Beenden:** Einfach die Desktop-App schließen – Server und Datenbank werden automatisch beendet.
 
@@ -187,8 +187,8 @@ Die Server-Adresse wird beim Anmelden in der Desktop-Anwendung eingetragen.
 
 | Modul | Inhalt |
 |---|---|
-| Dashboard | Kennzahlen: Patienten, Personal, Schichten heute, QM-Ziele; Finanzwerte nur für Geschäftsführung |
-| Patientenakte | Stammdaten, Diagnosen, Notfallkontakte |
+| Dashboard | Kennzahlen: Kunden, Personal, Schichten heute, QM-Ziele; Finanzwerte nur für Geschäftsführung |
+| Kundenakte | Stammdaten, Diagnosen, Notfallkontakte |
 | Personal | Mitarbeiterstammdaten |
 | Dienstplan | Schichten mit Von-/Bis-Datum, Zeiten und Schichtart |
 | Dokumentation | Pflegeverläufe, Medikation, Hygiene, Beobachtungen – mit Vorlagen (Pflegeanamnese, Pflegebericht, Medikamentengabe, Hygienescheck, Wunddokumentation) |

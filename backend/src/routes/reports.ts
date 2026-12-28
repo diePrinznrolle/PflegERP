@@ -23,15 +23,15 @@ reportsRouter.get(
     const to = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
     const user = res.locals.user as SessionUser;
     const isManagement = user.role === 'GESCHAEFTSFUEHRUNG';
-    const [residents, shifts, tasks, invoices, documentation] = await Promise.all([
-      query('SELECT COUNT(*) AS count FROM patients WHERE active = TRUE'),
+    const [customers, shifts, tasks, invoices, documentation] = await Promise.all([
+      query('SELECT COUNT(*) AS count FROM customers WHERE active = TRUE'),
       query('SELECT COUNT(*) AS count FROM shifts WHERE shift_date >= $1 AND shift_date <= $2', [from, to]),
       query("SELECT COUNT(*) AS count FROM tasks WHERE status = 'OFFEN'"),
       isManagement ? query("SELECT COUNT(*) AS count FROM invoices WHERE status = 'OFFEN'") : Promise.resolve([]),
       query('SELECT COUNT(*) AS count FROM documentation_entries WHERE entry_date >= $1 AND entry_date <= $2', [from, to]),
     ]);
     const rows: unknown[][] = [
-      ['Aktive Patienten', residents[0].count],
+      ['Aktive Kunden', customers[0].count],
       ['Schichten in dieser Woche', shifts[0].count],
       ['Offene Aufgaben', tasks[0].count],
       ['Dokumentation in dieser Woche', documentation[0].count],
@@ -57,9 +57,9 @@ reportsRouter.get(
         isManagement
           ? query(
               `SELECT i.id, i.invoice_number, i.due_date, i.status,
-                      r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+                      r.first_name AS customer_first_name, r.last_name AS customer_last_name,
                       ${AMOUNT_GROSS} AS amount_gross
-               FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
+               FROM invoices i LEFT JOIN customers r ON r.id = i.customer_id
                WHERE i.status = 'OFFEN'
                ORDER BY i.due_date`,
             )

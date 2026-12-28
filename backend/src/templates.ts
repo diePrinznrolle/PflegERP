@@ -12,7 +12,7 @@ export const documentationTemplates: DocumentationTemplate[] = [
     title: 'Pflegeanamnese / Erstbesuch',
     content: `Besuchsdatum: [Datum]
 Dokumentiert durch: [Name]
-Informanten: [Patient/in / Angehörige / Arzt]
+Informanten: [Kunde/in / Angehörige / Arzt]
 
 1. Persönliche Daten und Lebensgeschichte
 [Angaben zur Biografie, Wohnsituation zu Hause, Angehörigen]
@@ -65,7 +65,7 @@ Besonderheiten / Zwischenfälle:
     id: 'hygienescheck',
     category: 'HYGIENE',
     title: 'Hygienescheck',
-    content: `Datum / Ort: [Datum, z. B. Wohnung des Patienten]
+    content: `Datum / Ort: [Datum, z. B. Wohnung des Kunden]
 Geprüft durch: [Name]
 
 Checkliste:

@@ -15,8 +15,8 @@ notificationsRouter.get(
     const [dueTasks, overdueInvoices] = await Promise.all([
       query(
         `SELECT t.id, t.title, TO_CHAR(t.due_date, 'DD.MM.YYYY') AS due_date, t.status, t.priority,
-                r.first_name AS resident_first_name, r.last_name AS resident_last_name
-         FROM tasks t LEFT JOIN patients r ON r.id = t.patient_id
+                r.first_name AS customer_first_name, r.last_name AS customer_last_name
+         FROM tasks t LEFT JOIN customers r ON r.id = t.customer_id
          WHERE t.status = 'OFFEN' AND t.due_date <= CURRENT_DATE
          ORDER BY t.due_date`,
       ),

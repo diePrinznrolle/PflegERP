@@ -92,7 +92,7 @@ exportRouter.get(
         { key: 'von', label: 'Von Uhrzeit' },
         { key: 'bis', label: 'Bis Uhrzeit' },
         { key: 'schicht', label: 'Schicht' },
-        { key: 'note', label: 'Notiz / Patient / Adresse' },
+        { key: 'note', label: 'Notiz / Kunde / Adresse' },
       ],
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -107,9 +107,9 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.patient_id) {
-      params.push(Number(req.query.patient_id));
-      where = 'WHERE patient_id = $1';
+    if (req.query.customer_id) {
+      params.push(Number(req.query.customer_id));
+      where = 'WHERE customer_id = $1';
     }
     const rows = await query(
       `SELECT TO_CHAR(measured_at, 'DD.MM.YYYY') AS measured_at,
@@ -138,9 +138,9 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.patient_id) {
-      params.push(Number(req.query.patient_id));
-      where = 'WHERE d.patient_id = $1';
+    if (req.query.customer_id) {
+      params.push(Number(req.query.customer_id));
+      where = 'WHERE d.customer_id = $1';
     }
     const rows = await query(
       `SELECT TO_CHAR(d.entry_date, 'DD.MM.YYYY') AS entry_date,
@@ -168,14 +168,14 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.patient_id) {
-      params.push(Number(req.query.patient_id));
-      where = 'WHERE patient_id = $1';
+    if (req.query.customer_id) {
+      params.push(Number(req.query.customer_id));
+      where = 'WHERE customer_id = $1';
     }
     const rows = await query(
       `SELECT TO_CHAR(created_at, 'DD.MM.YYYY HH24:MI') AS created_at,
               user_name, action, details
-       FROM patient_history ${where} ORDER BY id DESC`,
+       FROM customer_history ${where} ORDER BY id DESC`,
       params,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -191,13 +191,13 @@ exportRouter.get(
 );
 
 exportRouter.get(
-  '/export/residents.csv',
+  '/export/customers.csv',
   requireAuth,
   asyncHandler(async (_req, res) => {
     const rows = await query(
       `SELECT first_name, last_name, TO_CHAR(birth_date, 'DD.MM.YYYY') AS birth_date, phone, address, diagnosis,
               emergency_contact_name, emergency_contact_phone, TO_CHAR(admission_date, 'DD.MM.YYYY') AS admission_date, active
-       FROM patients ORDER BY last_name, first_name`,
+       FROM customers ORDER BY last_name, first_name`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
       { key: 'first_name', label: 'Vorname' },
@@ -212,7 +212,7 @@ exportRouter.get(
       { key: 'active', label: 'Aktiv' },
     ]);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="patienten.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="customeren.csv"');
     res.send(csv);
   }),
 );
@@ -224,10 +224,10 @@ exportRouter.get(
     const rows = await query(
       `SELECT i.invoice_number, TO_CHAR(i.issue_date, 'DD.MM.YYYY') AS issue_date,
               TO_CHAR(i.due_date, 'DD.MM.YYYY') AS due_date, i.status, i.tax_rate,
-              r.last_name || ', ' || r.first_name AS resident,
+              r.last_name || ', ' || r.first_name AS customer,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-       FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
+       FROM invoices i LEFT JOIN customers r ON r.id = i.customer_id
        ORDER BY i.issue_date DESC`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -235,7 +235,7 @@ exportRouter.get(
       { key: 'issue_date', label: 'Ausstellungsdatum' },
       { key: 'due_date', label: 'Fälligkeitsdatum' },
       { key: 'status', label: 'Status' },
-      { key: 'resident', label: 'Patient/in' },
+      { key: 'customer', label: 'Kunde/in' },
       { key: 'amount_net', label: 'Netto' },
       { key: 'tax_rate', label: 'Steuersatz' },
       { key: 'amount_gross', label: 'Brutto' },
@@ -253,11 +253,11 @@ exportRouter.get(
     const rows = await query(
       `SELECT i.invoice_number, TO_CHAR(i.issue_date, 'DD.MM.YYYY') AS issue_date,
               TO_CHAR(i.due_date, 'DD.MM.YYYY') AS due_date, i.status,
-              r.last_name || ', ' || r.first_name AS resident,
+              r.last_name || ', ' || r.first_name AS customer,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
               i.tax_rate,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-       FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
+       FROM invoices i LEFT JOIN customers r ON r.id = i.customer_id
        ORDER BY i.issue_date DESC`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -265,7 +265,7 @@ exportRouter.get(
       { key: 'issue_date', label: 'Belegdatum' },
       { key: 'due_date', label: 'Fälligkeitsdatum' },
       { key: 'status', label: 'Status' },
-      { key: 'resident', label: 'Zahlungsverpflichteter' },
+      { key: 'customer', label: 'Zahlungsverpflichteter' },
       { key: 'amount_net', label: 'Netto' },
       { key: 'tax_rate', label: 'Steuersatz' },
       { key: 'amount_gross', label: 'Brutto' },
@@ -376,7 +376,7 @@ exportRouter.put(
 
 const DELETE_ORDER = [
   'sessions',
-  'patient_history',
+  'customer_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -396,19 +396,19 @@ const DELETE_ORDER = [
   'assets',
   'visitors',
   'activities',
-  'patient_custom_fields',
+  'customer_custom_fields',
   'discharge_checklist',
   'notes',
-  'patients',
+  'customers',
   'audit_log',
   'users',
 ];
 
 const INSERT_ORDER = [
-  'patients',
+  'customers',
   'users',
   'notes',
-  'patient_history',
+  'customer_history',
   'attachments',
   'tasks',
   'documentation_templates',
@@ -429,7 +429,7 @@ const INSERT_ORDER = [
   'assets',
   'visitors',
   'activities',
-  'patient_custom_fields',
+  'customer_custom_fields',
   'discharge_checklist',
 ];
 

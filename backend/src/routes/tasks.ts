@@ -8,7 +8,7 @@ export const tasksRouter = Router();
 
 tasksRouter.use(requireAuth);
 
-const TASK_FIELDS = ['patient_id', 'title', 'description', 'due_date', 'status', 'priority', 'repeat_interval', 'assigned_to'];
+const TASK_FIELDS = ['customer_id', 'title', 'description', 'due_date', 'status', 'priority', 'repeat_interval', 'assigned_to'];
 const TASK_STATUSES = ['OFFEN', 'ERLEDIGT'];
 const TASK_PRIORITIES = ['NIEDRIG', 'NORMAL', 'HOCH', 'DRINGEND'];
 const REPEAT_INTERVALS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
@@ -21,7 +21,7 @@ const REPEAT_SQL_INTERVALS: Record<string, string> = {
 
 interface TaskRow {
   id: number;
-  patient_id: number | null;
+  customer_id: number | null;
   title: string;
   description: string | null;
   due_date: Date | string | null;
@@ -54,10 +54,10 @@ tasksRouter.get(
       where = 'WHERE t.status = $1';
     }
     const tasks = await query(
-      `SELECT t.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
+      `SELECT t.*, r.first_name AS customer_first_name, r.last_name AS customer_last_name,
               u.name AS creator_name, a.name AS assignee_name
        FROM tasks t
-       LEFT JOIN patients r ON r.id = t.patient_id
+       LEFT JOIN customers r ON r.id = t.customer_id
        LEFT JOIN users u ON u.id = t.created_by
        LEFT JOIN users a ON a.id = t.assigned_to
        ${where}
@@ -113,9 +113,9 @@ tasksRouter.put(
       );
       if (next) {
         await query(
-          `INSERT INTO tasks (patient_id, title, description, due_date, status, priority, created_by, repeat_interval, assigned_to)
+          `INSERT INTO tasks (customer_id, title, description, due_date, status, priority, created_by, repeat_interval, assigned_to)
            VALUES ($1, $2, $3, $4, 'OFFEN', $5, $6, $7, $8)`,
-          [existing.patient_id, existing.title, existing.description, next.next_due, existing.priority, existing.created_by, existing.repeat_interval, existing.assigned_to],
+          [existing.customer_id, existing.title, existing.description, next.next_due, existing.priority, existing.created_by, existing.repeat_interval, existing.assigned_to],
         );
         nextTaskCreated = true;
       }

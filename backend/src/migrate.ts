@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS patients (
+CREATE TABLE IF NOT EXISTS customers (
   id SERIAL PRIMARY KEY,
   first_name TEXT NOT NULL,
   last_name TEXT NOT NULL,
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS shifts (
 
 CREATE TABLE IF NOT EXISTS vital_signs (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   measured_at DATE NOT NULL DEFAULT CURRENT_DATE,
   blood_pressure_systolic INTEGER,
   blood_pressure_diastolic INTEGER,
@@ -89,12 +89,12 @@ CREATE TABLE IF NOT EXISTS absences (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_vital_signs_resident ON vital_signs(patient_id);
+CREATE INDEX IF NOT EXISTS idx_vital_signs_customer ON vital_signs(customer_id);
 CREATE INDEX IF NOT EXISTS idx_absences_staff ON absences(staff_id);
 
 CREATE TABLE IF NOT EXISTS documentation_entries (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   entry_date DATE NOT NULL,
   category TEXT NOT NULL CHECK (category IN ('PFLEGEVERLAUF', 'MEDIKATION', 'HYGIENE', 'BEOBACHTUNG', 'SONSTIGES')),
@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS documentation_entries (
 
 CREATE TABLE IF NOT EXISTS invoices (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
   invoice_number TEXT NOT NULL UNIQUE,
   issue_date DATE NOT NULL,
   due_date DATE NOT NULL,
@@ -182,9 +182,9 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS patient_history (
+CREATE TABLE IF NOT EXISTS customer_history (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL,
+  customer_id INTEGER NOT NULL,
   user_id INTEGER,
   user_name TEXT,
   action TEXT NOT NULL,
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS patient_history (
 
 CREATE TABLE IF NOT EXISTS attachments (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   file_name TEXT NOT NULL,
   file_type TEXT,
   file_data BYTEA NOT NULL,
@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS documentation_templates (
 
 CREATE TABLE IF NOT EXISTS tasks (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   description TEXT,
   due_date DATE,
@@ -243,11 +243,11 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 CREATE TABLE IF NOT EXISTS admission_checklist (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   item TEXT NOT NULL,
   done BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  UNIQUE (patient_id, item)
+  UNIQUE (customer_id, item)
 );
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS assets (
 
 CREATE TABLE IF NOT EXISTS visitors (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   visitor_name TEXT NOT NULL,
   visit_date DATE NOT NULL,
   purpose TEXT,
@@ -289,22 +289,22 @@ CREATE TABLE IF NOT EXISTS activities (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS patient_custom_fields (
+CREATE TABLE IF NOT EXISTS customer_custom_fields (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   label TEXT NOT NULL,
   value TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  UNIQUE (patient_id, label)
+  UNIQUE (customer_id, label)
 );
 
 CREATE TABLE IF NOT EXISTS discharge_checklist (
   id SERIAL PRIMARY KEY,
-  patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   item TEXT NOT NULL,
   done BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  UNIQUE (patient_id, item)
+  UNIQUE (customer_id, item)
 );
 
 CREATE TABLE IF NOT EXISTS notes (
@@ -327,16 +327,16 @@ CREATE TABLE IF NOT EXISTS email_log (
 
 CREATE INDEX IF NOT EXISTS idx_shifts_staff ON shifts(staff_id);
 CREATE INDEX IF NOT EXISTS idx_shifts_date ON shifts(shift_date);
-CREATE INDEX IF NOT EXISTS idx_documentation_resident ON documentation_entries(patient_id);
+CREATE INDEX IF NOT EXISTS idx_documentation_customer ON documentation_entries(customer_id);
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_qm_measures_goal ON qm_measures(goal_id);
 CREATE INDEX IF NOT EXISTS idx_qm_audit_items_audit ON qm_audit_items(audit_id);
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE patients ADD COLUMN IF NOT EXISTS allergies TEXT;
-ALTER TABLE patients ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
-ALTER TABLE patients ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
-ALTER TABLE patients ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS allergies TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS emergency_notes TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS vacation_days INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE shifts ADD COLUMN IF NOT EXISTS end_date DATE;
 UPDATE shifts SET end_date = shift_date WHERE end_date IS NULL;
@@ -359,75 +359,88 @@ ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_repeat_interval_check;
 ALTER TABLE tasks ADD CONSTRAINT tasks_repeat_interval_check CHECK (repeat_interval IS NULL OR repeat_interval IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'));
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_priority_check;
 ALTER TABLE tasks ADD CONSTRAINT tasks_priority_check CHECK (priority IN ('NIEDRIG', 'NORMAL', 'HOCH', 'DRINGEND'));
-CREATE INDEX IF NOT EXISTS idx_resident_history_resident ON patient_history(patient_id);
+CREATE INDEX IF NOT EXISTS idx_customer_history_customer ON customer_history(customer_id);
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 UPDATE users SET active = FALSE WHERE role NOT IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE');
 DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role NOT IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE'));
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('GESCHAEFTSFUEHRUNG', 'VERWALTUNG', 'PFLEGE')) NOT VALID;`;
 
-const RESIDENT_ID_TABLES = [
+// Alle Tabellen, die eine Kunden-ID-Spalte haben können (alte + neue Namen)
+const CUSTOMER_ID_TABLES = [
   'vital_signs',
   'documentation_entries',
   'invoices',
   'resident_history',
+  'patient_history',
+  'customer_history',
   'attachments',
   'tasks',
   'admission_checklist',
   'visitors',
   'resident_custom_fields',
-  'discharge_checklist',
-  'patient_history',
   'patient_custom_fields',
+  'customer_custom_fields',
+  'discharge_checklist',
 ] as const;
 
-const PATIENT_TABLE_RENAMES = [
-  { oldName: 'residents', newName: 'patients' },
-  { oldName: 'resident_history', newName: 'patient_history' },
-  { oldName: 'resident_custom_fields', newName: 'patient_custom_fields' },
+// Tabellen-Umbenennungen: jeder alte Name → neuer Name
+const TABLE_RENAMES = [
+  { oldNames: ['residents', 'patients'], newName: 'customers' },
+  { oldNames: ['resident_history', 'patient_history'], newName: 'customer_history' },
+  { oldNames: ['resident_custom_fields', 'patient_custom_fields'], newName: 'customer_custom_fields' },
 ] as const;
 
-async function renameResidentIdColumns(): Promise<void> {
-  for (const table of RESIDENT_ID_TABLES) {
-    await pool.query(`
-      DO $$
-      BEGIN
-        IF EXISTS (
-          SELECT 1 FROM information_schema.columns
-          WHERE table_schema = current_schema()
-            AND table_name = '${table}'
-            AND column_name = 'resident_id'
-        ) THEN
-          ALTER TABLE ${table} RENAME COLUMN resident_id TO patient_id;
-        END IF;
-      END $$;
-    `);
+async function renameCustomerIdColumns(): Promise<void> {
+  for (const table of CUSTOMER_ID_TABLES) {
+    for (const oldColumn of ['resident_id', 'patient_id']) {
+      await pool.query(`
+        DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = '${table}'
+              AND column_name = '${oldColumn}'
+          ) AND NOT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = '${table}'
+              AND column_name = 'customer_id'
+          ) THEN
+            ALTER TABLE ${table} RENAME COLUMN ${oldColumn} TO customer_id;
+          END IF;
+        END $$;
+      `);
+    }
   }
 }
 
-async function renamePatientTables(): Promise<void> {
-  for (const { oldName, newName } of PATIENT_TABLE_RENAMES) {
-    await pool.query(`
-      DO $$
-      BEGIN
-        IF EXISTS (
-          SELECT 1 FROM information_schema.tables
-          WHERE table_schema = current_schema() AND table_name = '${oldName}'
-        ) AND NOT EXISTS (
-          SELECT 1 FROM information_schema.tables
-          WHERE table_schema = current_schema() AND table_name = '${newName}'
-        ) THEN
-          ALTER TABLE ${oldName} RENAME TO ${newName};
-        END IF;
-      END $$;
-    `);
+async function renameCustomerTables(): Promise<void> {
+  for (const { oldNames, newName } of TABLE_RENAMES) {
+    for (const oldName of oldNames) {
+      await pool.query(`
+        DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = current_schema() AND table_name = '${oldName}'
+          ) AND NOT EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = current_schema() AND table_name = '${newName}'
+          ) THEN
+            ALTER TABLE ${oldName} RENAME TO ${newName};
+          END IF;
+        END $$;
+      `);
+    }
   }
 }
 
 export async function runMigrations(): Promise<void> {
-  await renameResidentIdColumns();
-  await renamePatientTables();
+  await renameCustomerIdColumns();
+  await renameCustomerTables();
   await pool.query(SCHEMA_SQL);
-  await pool.query("DELETE FROM patients WHERE deleted_at < NOW() - INTERVAL '30 days'");
+  await pool.query("DELETE FROM customers WHERE deleted_at < NOW() - INTERVAL '30 days'");
   for (const template of documentationTemplates) {
     await pool.query(
       `INSERT INTO documentation_templates (template_key, category, title, content, is_custom)

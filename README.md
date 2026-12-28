@@ -5,7 +5,7 @@ Backend und PostgreSQL-Datenbank.
 
 ## Überblick
 
-PflegERP ist ein ERP für ambulante Pflegedienste mit Patientenakte, Personal und
+PflegERP ist ein ERP für ambulante Pflegedienste mit Kundenakte, Personal und
 Dienstplanung, Dokumentation, Abrechnung, Qualitätsmanagement, Berichten,
 Backup und Desktop-Anwendung für Windows, Mac und Linux.
 
@@ -29,12 +29,12 @@ auf Mac und Linux erscheint stattdessen der Hinweis mit Download-Link.
 
 PDF-Dokumente lassen sich in der Desktop-Anwendung zuerst als Vorschau öffnen und anschließend
 als PDF speichern. Beim Update auf 2.3.2 werden bestehende Verknüpfungen automatisch auf
-`patient_id` umgestellt.
+`customer_id` umgestellt.
 
 ## Module
 
 - **Dashboard** – Kennzahlen, Ampel und Geburtstage auf einen Blick
-- **Patientenakte** – Stammdaten, Notfalldaten, Vitalwerte, Historie und Checklisten
+- **Kundenakte** – Stammdaten, Notfalldaten, Vitalwerte, Historie und Checklisten
 - **Besucherprotokoll & Aktivitäten** – Besuche und Beschäftigungsangebote
 - **Personal & Dienstplanung** – Mitarbeiterstammdaten, Urlaubssaldo und Schichtplanung
 - **Pflegedokumentation** – Pflegeverläufe, Medikation, Hygiene, Beobachtungen
