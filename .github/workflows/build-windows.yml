@@ -69,7 +69,7 @@ jobs:
           include-hidden-files: true
 
   build-mac:
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
