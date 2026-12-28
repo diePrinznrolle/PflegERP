@@ -101,7 +101,7 @@ export async function createBackupData(): Promise<Record<string, unknown>> {
     data[table] = normalizeRows(table, rows as Record<string, unknown>[]);
   }
   const attachmentRows = await query(
-    `SELECT id, resident_id, file_name, file_type, uploaded_by, created_at, encode(file_data, 'base64') AS file_data_base64
+    `SELECT id, patient_id, file_name, file_type, uploaded_by, created_at, encode(file_data, 'base64') AS file_data_base64
      FROM attachments`,
   );
   data['attachments'] = attachmentRows as Record<string, unknown>[];

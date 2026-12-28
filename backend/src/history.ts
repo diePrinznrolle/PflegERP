@@ -8,7 +8,7 @@ export async function logResidentHistory(
   user: SessionUser,
 ): Promise<void> {
   await query(
-    `INSERT INTO resident_history (resident_id, user_id, user_name, action, details)
+    `INSERT INTO resident_history (patient_id, user_id, user_name, action, details)
      VALUES ($1, $2, $3, $4, $5)`,
     [residentId, user.id, user.name, action, details],
   );

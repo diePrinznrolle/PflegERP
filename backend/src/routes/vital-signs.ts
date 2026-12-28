@@ -24,11 +24,11 @@ function statistic(rows: Record<string, unknown>[], key: string) {
 vitalSignsRouter.get(
   '/stats',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.query.resident_id);
-    if (!residentId) throw new HttpError(400, 'resident_id ist erforderlich.');
+    const residentId = Number(req.query.patient_id);
+    if (!residentId) throw new HttpError(400, 'patient_id ist erforderlich.');
     const rows = await query<Record<string, unknown>>(
       `SELECT blood_pressure_systolic, blood_pressure_diastolic, pulse, temperature, weight
-       FROM vital_signs WHERE resident_id = $1`,
+       FROM vital_signs WHERE patient_id = $1`,
       [residentId],
     );
     res.json({
@@ -42,7 +42,7 @@ vitalSignsRouter.get(
 );
 
 const FIELDS = [
-  'resident_id',
+  'patient_id',
   'measured_at',
   'blood_pressure_systolic',
   'blood_pressure_diastolic',
@@ -55,9 +55,9 @@ const FIELDS = [
 vitalSignsRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const residentId = Number(req.query.resident_id);
-    if (!residentId) throw new HttpError(400, 'resident_id ist erforderlich.');
-    const rows = await query('SELECT * FROM vital_signs WHERE resident_id = $1 ORDER BY measured_at DESC, id DESC', [
+    const residentId = Number(req.query.patient_id);
+    if (!residentId) throw new HttpError(400, 'patient_id ist erforderlich.');
+    const rows = await query('SELECT * FROM vital_signs WHERE patient_id = $1 ORDER BY measured_at DESC, id DESC', [
       residentId,
     ]);
     res.json(rows.map((row) => withVitalFlags(row)));
@@ -67,7 +67,7 @@ vitalSignsRouter.get(
 vitalSignsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    required(req.body, ['resident_id']);
+    required(req.body, ['patient_id']);
     const data = pick(req.body, FIELDS);
     if (!data.measured_at) data.measured_at = new Date().toISOString().slice(0, 10);
     const keys = Object.keys(data);
@@ -78,7 +78,7 @@ vitalSignsRouter.post(
       keys.map((key) => data[key]),
     );
     await logResidentHistory(
-      Number(data.resident_id),
+      Number(data.patient_id),
       'VITAL_CREATED',
       `Messung am ${data.measured_at ?? new Date().toISOString().slice(0, 10)} erfasst`,
       res.locals.user,
@@ -96,7 +96,7 @@ vitalSignsRouter.put(
     const data = pick(req.body, FIELDS);
     await updateRow('vital_signs', id, data);
     await logResidentHistory(
-      Number(existing.resident_id),
+      Number(existing.patient_id),
       'VITAL_UPDATED',
       `Messung am ${String(existing.measured_at).slice(0, 10)} bearbeitet`,
       res.locals.user,
@@ -115,7 +115,7 @@ vitalSignsRouter.delete(
     if (!existing) throw new HttpError(404, 'Vitalwert nicht gefunden.');
     await query('DELETE FROM vital_signs WHERE id = $1', [id]);
     await logResidentHistory(
-      Number(existing.resident_id),
+      Number(existing.patient_id),
       'VITAL_DELETED',
       `Messung am ${String(existing.measured_at).slice(0, 10)} gelöscht`,
       res.locals.user,

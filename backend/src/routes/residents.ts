@@ -55,8 +55,8 @@ residentsRouter.get(
       params.push(`%${String(req.query.q)}%`);
       conditions.push(`(first_name ILIKE $${params.length} OR last_name ILIKE $${params.length})`);
     }
-    if (req.query.resident_id) {
-      params.push(Number(req.query.resident_id));
+    if (req.query.patient_id) {
+      params.push(Number(req.query.patient_id));
       conditions.push(`id = $${params.length}`);
     }
     if (req.query.archived === 'true') {
@@ -115,29 +115,29 @@ residentsRouter.get(
     const id = Number(req.params.id);
     const resident = await getResident(id);
     const [vitals, entries, history, tasks, attachments, invoices] = await Promise.all([
-      query('SELECT * FROM vital_signs WHERE resident_id = $1 ORDER BY measured_at DESC, id DESC', [id]),
+      query('SELECT * FROM vital_signs WHERE patient_id = $1 ORDER BY measured_at DESC, id DESC', [id]),
       query(
         `SELECT d.*, u.name AS author_name FROM documentation_entries d
          LEFT JOIN users u ON u.id = d.author_user_id
-         WHERE d.resident_id = $1 ORDER BY d.entry_date DESC, d.id DESC`,
+         WHERE d.patient_id = $1 ORDER BY d.entry_date DESC, d.id DESC`,
         [id],
       ),
-      query('SELECT * FROM resident_history WHERE resident_id = $1 ORDER BY id DESC', [id]),
-      query('SELECT * FROM tasks WHERE resident_id = $1 ORDER BY id DESC', [id]),
+      query('SELECT * FROM resident_history WHERE patient_id = $1 ORDER BY id DESC', [id]),
+      query('SELECT * FROM tasks WHERE patient_id = $1 ORDER BY id DESC', [id]),
       query(
-        `SELECT id, resident_id, file_name, file_type, uploaded_by, created_at,
+        `SELECT id, patient_id, file_name, file_type, uploaded_by, created_at,
                 encode(file_data, 'base64') AS file_data_base64
-         FROM attachments WHERE resident_id = $1 ORDER BY id`,
+         FROM attachments WHERE patient_id = $1 ORDER BY id`,
         [id],
       ),
-      query('SELECT * FROM invoices WHERE resident_id = $1 ORDER BY id', [id]),
+      query('SELECT * FROM invoices WHERE patient_id = $1 ORDER BY id', [id]),
     ]);
     const invoiceItems = await query(
       `SELECT ii.* FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-       WHERE i.resident_id = $1 ORDER BY ii.id`,
+       WHERE i.patient_id = $1 ORDER BY ii.id`,
       [id],
     );
-    res.setHeader('Content-Disposition', `attachment; filename="bewohner-${id}-export.json"`);
+    res.setHeader('Content-Disposition', `attachment; filename="patient-${id}-export.json"`);
     res.json({
       exported_at: new Date().toISOString(),
       resident,
@@ -159,7 +159,7 @@ residentsRouter.get(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     await getResident(id);
-    res.json(await query('SELECT * FROM resident_history WHERE resident_id = $1 ORDER BY id DESC', [id]));
+    res.json(await query('SELECT * FROM resident_history WHERE patient_id = $1 ORDER BY id DESC', [id]));
   }),
 );
 
@@ -207,14 +207,14 @@ residentsRouter.get(
     const id = Number(req.params.id);
     const resident = await getResident(id);
     const [vitals, entries, history] = await Promise.all([
-      query('SELECT * FROM vital_signs WHERE resident_id = $1 ORDER BY measured_at, id', [id]),
+      query('SELECT * FROM vital_signs WHERE patient_id = $1 ORDER BY measured_at, id', [id]),
       query(
         `SELECT d.*, u.name AS author_name FROM documentation_entries d
          LEFT JOIN users u ON u.id = d.author_user_id
-         WHERE d.resident_id = $1 ORDER BY d.entry_date, d.id`,
+         WHERE d.patient_id = $1 ORDER BY d.entry_date, d.id`,
         [id],
       ),
-      query('SELECT * FROM resident_history WHERE resident_id = $1 ORDER BY id', [id]),
+      query('SELECT * FROM resident_history WHERE patient_id = $1 ORDER BY id', [id]),
     ]);
     const name = `${resident.last_name}, ${resident.first_name}`;
     const emergency = `<div class="emergency">
@@ -258,7 +258,7 @@ residentsRouter.get(
       entry.details || '–',
     ]);
     const body = `
-      <h1>Bewohnerakte: ${htmlEsc(name)}</h1>
+      <h1>Patientenakte: ${htmlEsc(name)}</h1>
       <p class="muted">Ausdruck aus PflegERP am ${htmlEsc(formatDateTime(new Date()))}</p>
       ${emergency}
       <h2>Stammdaten</h2>
@@ -271,7 +271,7 @@ residentsRouter.get(
       ${tableHtml(['Zeitpunkt', 'Benutzer', 'Aktion', 'Details'], historyRows)}
     `;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(printLayout(`Bewohnerakte ${name}`, body));
+    res.send(printLayout(`Patientenakte ${name}`, body));
   }),
 );
 

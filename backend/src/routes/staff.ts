@@ -263,7 +263,7 @@ staffRouter.get(
     const body = `
       <h1>Dienstplan</h1>
       <p class="muted">${htmlEsc(period)} · Ausdruck aus PflegERP</p>
-      ${tableHtml(['Von Datum', 'Bis Datum', 'Mitarbeiter/in', 'Von Uhrzeit', 'Bis Uhrzeit', 'Schicht', 'Notiz'], rows)}
+      ${tableHtml(['Von Datum', 'Bis Datum', 'Mitarbeiter/in', 'Von Uhrzeit', 'Bis Uhrzeit', 'Schicht', 'Notiz / Patient / Adresse'], rows)}
     `;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(printLayout('Dienstplan', body));

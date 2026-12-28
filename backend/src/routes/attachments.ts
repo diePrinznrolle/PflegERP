@@ -42,15 +42,15 @@ attachmentsRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.resident_id) {
-      params.push(Number(req.query.resident_id));
-      where = 'WHERE a.resident_id = $1';
+    if (req.query.patient_id) {
+      params.push(Number(req.query.patient_id));
+      where = 'WHERE a.patient_id = $1';
     }
     const files = await query(
-      `SELECT a.id, a.resident_id, a.file_name, a.file_type, a.created_at, octet_length(a.file_data) AS size,
+      `SELECT a.id, a.patient_id, a.file_name, a.file_type, a.created_at, octet_length(a.file_data) AS size,
               r.first_name AS resident_first_name, r.last_name AS resident_last_name, u.name AS uploader_name
        FROM attachments a
-       LEFT JOIN residents r ON r.id = a.resident_id
+       LEFT JOIN residents r ON r.id = a.patient_id
        LEFT JOIN users u ON u.id = a.uploaded_by
        ${where}
        ORDER BY a.created_at DESC`,
@@ -63,15 +63,15 @@ attachmentsRouter.get(
 attachmentsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    required(req.body, ['resident_id', 'file_name', 'content_base64']);
+    required(req.body, ['patient_id', 'file_name', 'content_base64']);
     const buffer = Buffer.from(String(req.body.content_base64), 'base64');
     if (buffer.length === 0) throw new HttpError(400, 'Datei ist leer.');
     const rows = await query(
-      `INSERT INTO attachments (resident_id, file_name, file_type, file_data, uploaded_by)
+      `INSERT INTO attachments (patient_id, file_name, file_type, file_data, uploaded_by)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, file_name, file_type, created_at`,
       [
-        Number(req.body.resident_id),
+        Number(req.body.patient_id),
         String(req.body.file_name),
         req.body.file_type ? String(req.body.file_type) : 'application/octet-stream',
         buffer,

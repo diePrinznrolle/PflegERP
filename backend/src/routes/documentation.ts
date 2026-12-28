@@ -20,16 +20,16 @@ documentationRouter.get(
 );
 
 const CATEGORIES = ['PFLEGEVERLAUF', 'MEDIKATION', 'HYGIENE', 'BEOBACHTUNG', 'SONSTIGES'];
-const ENTRY_FIELDS = ['resident_id', 'entry_date', 'category', 'title', 'content'];
+const ENTRY_FIELDS = ['patient_id', 'entry_date', 'category', 'title', 'content'];
 
 documentationRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const conditions: string[] = [];
     const params: unknown[] = [];
-    if (req.query.resident_id) {
-      params.push(Number(req.query.resident_id));
-      conditions.push(`d.resident_id = $${params.length}`);
+    if (req.query.patient_id) {
+      params.push(Number(req.query.patient_id));
+      conditions.push(`d.patient_id = $${params.length}`);
     }
     if (req.query.category) {
       params.push(String(req.query.category));
@@ -40,7 +40,7 @@ documentationRouter.get(
       `SELECT d.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
               u.name AS author_name
        FROM documentation_entries d
-       JOIN residents r ON r.id = d.resident_id
+       JOIN residents r ON r.id = d.patient_id
        LEFT JOIN users u ON u.id = d.author_user_id
        ${where}
        ORDER BY d.entry_date DESC, d.id DESC`,
@@ -53,7 +53,7 @@ documentationRouter.get(
 documentationRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    required(req.body, ['resident_id', 'entry_date', 'category', 'title', 'content']);
+    required(req.body, ['patient_id', 'entry_date', 'category', 'title', 'content']);
     if (!CATEGORIES.includes(req.body.category)) {
       throw new HttpError(400, 'Ungültige Kategorie.');
     }
@@ -66,7 +66,7 @@ documentationRouter.post(
        RETURNING *`,
       keys.map((key) => data[key]),
     );
-    await logResidentHistory(Number(data.resident_id), 'DOCUMENTATION_CREATED', String(data.title), res.locals.user);
+    await logResidentHistory(Number(data.patient_id), 'DOCUMENTATION_CREATED', String(data.title), res.locals.user);
     res.status(201).json(rows[0]);
   }),
 );
@@ -82,7 +82,7 @@ documentationRouter.put(
     if (!existing) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
     await updateRow('documentation_entries', id, pick(req.body, ENTRY_FIELDS));
     await logResidentHistory(
-      Number(existing.resident_id),
+      Number(existing.patient_id),
       'DOCUMENTATION_UPDATED',
       String(existing.title),
       res.locals.user,
@@ -99,7 +99,7 @@ documentationRouter.delete(
     if (!existing) throw new HttpError(404, 'Dokumentationseintrag nicht gefunden.');
     await query('DELETE FROM documentation_entries WHERE id = $1', [id]);
     await logResidentHistory(
-      Number(existing.resident_id),
+      Number(existing.patient_id),
       'DOCUMENTATION_DELETED',
       String(existing.title),
       res.locals.user,

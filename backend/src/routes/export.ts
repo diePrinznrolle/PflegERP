@@ -92,7 +92,7 @@ exportRouter.get(
         { key: 'von', label: 'Von Uhrzeit' },
         { key: 'bis', label: 'Bis Uhrzeit' },
         { key: 'schicht', label: 'Schicht' },
-        { key: 'note', label: 'Notiz' },
+        { key: 'note', label: 'Notiz / Patient / Adresse' },
       ],
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -107,9 +107,9 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.resident_id) {
-      params.push(Number(req.query.resident_id));
-      where = 'WHERE resident_id = $1';
+    if (req.query.patient_id) {
+      params.push(Number(req.query.patient_id));
+      where = 'WHERE patient_id = $1';
     }
     const rows = await query(
       `SELECT TO_CHAR(measured_at, 'DD.MM.YYYY') AS measured_at,
@@ -138,9 +138,9 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.resident_id) {
-      params.push(Number(req.query.resident_id));
-      where = 'WHERE d.resident_id = $1';
+    if (req.query.patient_id) {
+      params.push(Number(req.query.patient_id));
+      where = 'WHERE d.patient_id = $1';
     }
     const rows = await query(
       `SELECT TO_CHAR(d.entry_date, 'DD.MM.YYYY') AS entry_date,
@@ -168,9 +168,9 @@ exportRouter.get(
   asyncHandler(async (req, res) => {
     const params: unknown[] = [];
     let where = '';
-    if (req.query.resident_id) {
-      params.push(Number(req.query.resident_id));
-      where = 'WHERE resident_id = $1';
+    if (req.query.patient_id) {
+      params.push(Number(req.query.patient_id));
+      where = 'WHERE patient_id = $1';
     }
     const rows = await query(
       `SELECT TO_CHAR(created_at, 'DD.MM.YYYY HH24:MI') AS created_at,
@@ -212,7 +212,7 @@ exportRouter.get(
       { key: 'active', label: 'Aktiv' },
     ]);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="bewohner.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="patienten.csv"');
     res.send(csv);
   }),
 );
@@ -227,7 +227,7 @@ exportRouter.get(
               r.last_name || ', ' || r.first_name AS resident,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-       FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+       FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
        ORDER BY i.issue_date DESC`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -235,7 +235,7 @@ exportRouter.get(
       { key: 'issue_date', label: 'Ausstellungsdatum' },
       { key: 'due_date', label: 'Fälligkeitsdatum' },
       { key: 'status', label: 'Status' },
-      { key: 'resident', label: 'Bewohner/in' },
+      { key: 'resident', label: 'Patient/in' },
       { key: 'amount_net', label: 'Netto' },
       { key: 'tax_rate', label: 'Steuersatz' },
       { key: 'amount_gross', label: 'Brutto' },
@@ -257,7 +257,7 @@ exportRouter.get(
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) AS amount_net,
               i.tax_rate,
               COALESCE((SELECT SUM(quantity * unit_price) FROM invoice_items WHERE invoice_id = i.id), 0) * (1 + i.tax_rate / 100) AS amount_gross
-       FROM invoices i LEFT JOIN residents r ON r.id = i.resident_id
+       FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
        ORDER BY i.issue_date DESC`,
     );
     const csv = toCsv(rows as Record<string, unknown>[], [
@@ -265,7 +265,7 @@ exportRouter.get(
       { key: 'issue_date', label: 'Belegdatum' },
       { key: 'due_date', label: 'Fälligkeitsdatum' },
       { key: 'status', label: 'Status' },
-      { key: 'resident', label: 'Debitor' },
+      { key: 'resident', label: 'Zahlungsverpflichteter' },
       { key: 'amount_net', label: 'Netto' },
       { key: 'tax_rate', label: 'Steuersatz' },
       { key: 'amount_gross', label: 'Brutto' },
