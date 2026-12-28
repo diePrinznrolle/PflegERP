@@ -20,8 +20,8 @@ admissionRouter.get(
   '/:residentId',
   asyncHandler(async (req, res) => {
     const residentId = Number(req.params.residentId);
-    const resident = await queryOne('SELECT id FROM residents WHERE id = $1', [residentId]);
-    if (!resident) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
+    const resident = await queryOne('SELECT id FROM patients WHERE id = $1', [residentId]);
+    if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
     const rows = await query(
       'SELECT id, item, done FROM admission_checklist WHERE patient_id = $1 ORDER BY id',
       [residentId],
@@ -34,8 +34,8 @@ admissionRouter.put(
   '/:residentId',
   asyncHandler(async (req, res) => {
     const residentId = Number(req.params.residentId);
-    const resident = await queryOne('SELECT id FROM residents WHERE id = $1', [residentId]);
-    if (!resident) throw new HttpError(404, 'Bewohner/in nicht gefunden.');
+    const resident = await queryOne('SELECT id FROM patients WHERE id = $1', [residentId]);
+    if (!resident) throw new HttpError(404, 'Patient/in nicht gefunden.');
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
     await query('DELETE FROM admission_checklist WHERE patient_id = $1', [residentId]);
     for (const item of items) {

@@ -501,6 +501,7 @@ const emptyAuditRow = `<div class="item-row">
 /* ---------- Updates ---------- */
 
 const APP_VERSION = '2.3.2';
+const APP_CHANGELOG_TITLE = 'Update 2.3.2: Umstellung auf ambulante Pflegedienste';
 let updateStateListenerRegistered = false;
 
 async function checkForUpdates() {
@@ -723,8 +724,8 @@ document.addEventListener('input', (event) => {
 });
 
 const APP_CHANGELOG = [
-  'Technisches Feld resident_id wurde zu patient_id umbenannt',
-  'Ambulante Begriffe: Patient statt Bewohner in Dokumentation, Aufgaben, Abrechnung, Suche, Exporten und PDFs',
+  'Tabellen und Feldnamen auf patients, patient_history, patient_custom_fields und patient_id umgestellt',
+  'Ambulante Begriffe und technische Namen auf Patient umgestellt',
   'Dokumentationsvorlagen für Hausbesuche angepasst',
   'Dienstplan-Hinweise für Patient und Adresse ergänzt',
   'Rechte und Installationshinweise für ambulante Pflegedienste aktualisiert',
@@ -737,7 +738,7 @@ function showWhatsNewIfNeeded() {
   localStorage.setItem('pflegerp.seenVersion', APP_VERSION);
   modal.innerHTML = `
     <div class="modal-box">
-      <h2>Was ist neu in PflegERP ${esc(APP_VERSION)}?</h2>
+      <h2>${esc(APP_CHANGELOG_TITLE)}</h2>
       <ul>${APP_CHANGELOG.map((entry) => `<li>${esc(entry)}</li>`).join('')}</ul>
       <div class="form-actions"><button type="button" class="primary" id="modal-cancel">Verstanden</button></div>
     </div>`;
@@ -1053,7 +1054,7 @@ async function renderDashboard() {
     ${tableHTML(
       [
         { label: 'Datum', render: (r) => formatDate(r.entry_date) },
-        { label: 'Bewohner/in', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
+        { label: 'Patient/in', render: (r) => esc(`${r.last_name}, ${r.first_name}`) },
         { label: 'Kategorie', render: (r) => esc(label(CATEGORY_LABELS, r.category)) },
         { label: 'Titel', render: (r) => esc(r.title) },
         { label: 'Autor', render: (r) => esc(r.author_name || '–') },
@@ -1063,7 +1064,7 @@ async function renderDashboard() {
     )}`;
 }
 
-/* ---------- Bewohnerakte ---------- */
+/* ---------- Patientakte ---------- */
 
 const residentFields = [
   { name: 'first_name', label: 'Vorname', required: true },
@@ -1082,7 +1083,7 @@ const residentFields = [
 ];
 
 const HISTORY_LABELS = {
-  CREATED: 'Bewohner/in angelegt',
+  CREATED: 'Patient/in angelegt',
   UPDATED: 'Stammdaten bearbeitet',
   ARCHIVED: 'Archiviert',
   UNARCHIVED: 'Wiederhergestellt',
@@ -1174,12 +1175,12 @@ async function renderResidents() {
     bulkArchiveBtn.onclick = async () => {
       const ids = [...document.querySelectorAll('.resident-select:checked')].map((input) => Number(input.dataset.id));
       if (!ids.length) {
-        toast('Bitte zuerst Bewohner auswählen.');
+        toast('Bitte zuerst Patienten auswählen.');
         return;
       }
       try {
         await Promise.all(ids.map((id) => api(`/api/residents/${id}/archive`, { method: 'POST' })));
-        toast(`${ids.length} Bewohner archiviert.`);
+        toast(`${ids.length} Patienten archiviert.`);
         navigate('residents');
       } catch (error) {
         toast(error.message);
@@ -1207,15 +1208,15 @@ async function renderResidents() {
   const addBtn = document.querySelector('#btn-add');
   if (addBtn) {
     addBtn.onclick = () =>
-      formModal('Neuer Bewohner', residentFields, { active: true }, async (data) => {
+      formModal('Neuer Patient', residentFields, { active: true }, async (data) => {
         const result = await api('/api/residents', { method: 'POST', body: data });
-        toast(result.warning || 'Bewohner/in angelegt.');
+        toast(result.warning || 'Patient/in angelegt.');
         navigate('residents');
       });
   }
   bindActions(rows, {
     onEdit: (row) =>
-      formModal('Bewohner/in bearbeiten', residentFields, row, async (data) => {
+      formModal('Patient/in bearbeiten', residentFields, row, async (data) => {
         await api(`/api/residents/${row.id}`, { method: 'PUT', body: data });
         toast('Änderungen gespeichert.');
         navigate('residents');
@@ -1224,25 +1225,25 @@ async function renderResidents() {
     onExtra: async (row, btn) => {
       if (btn.dataset.action === 'restore') {
         await api(`/api/residents/${row.id}/restore`, { method: 'POST' });
-        toast('Bewohner/in aus dem Papierkorb wiederhergestellt.');
+        toast('Patient/in aus dem Papierkorb wiederhergestellt.');
         navigate('residents');
         return;
       }
       if (btn.dataset.action === 'archive') {
         await api(`/api/residents/${row.id}/archive`, { method: 'POST' });
-        toast('Bewohner/in archiviert.');
+        toast('Patient/in archiviert.');
         navigate('residents');
         return;
       }
       if (btn.dataset.action === 'unarchive') {
         await api(`/api/residents/${row.id}/unarchive`, { method: 'POST' });
-        toast('Bewohner/in wiederhergestellt.');
+        toast('Patient/in wiederhergestellt.');
         navigate('residents');
         return;
       }
       showResidentDetail(row.id);
     },
-    deleteConfirm: 'Bewohner/in wirklich endgültig löschen? Alle zugehörigen Daten werden dabei gelöscht. Archivieren ist die bessere Option, wenn die Daten erhalten bleiben sollen.',
+    deleteConfirm: 'Patient/in wirklich endgültig löschen? Alle zugehörigen Daten werden dabei gelöscht. Archivieren ist die bessere Option, wenn die Daten erhalten bleiben sollen.',
   });
 }
 
@@ -1250,7 +1251,7 @@ function showImportPreview(csv, preview, kind = 'residents') {
   const modal = document.querySelector('#modal');
   modal.innerHTML = `
     <div class="modal-box">
-      <h2>${kind === 'staff' ? 'Personal importieren' : 'Bewohner importieren'}</h2>
+      <h2>${kind === 'staff' ? 'Personal importieren' : 'Patienten importieren'}</h2>
       <p><strong>${preview.rows.length}</strong> gültige Zeilen werden importiert.</p>
       ${preview.errors.length ? `<div class="error"><strong>Hinweise:</strong><ul>${preview.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       <div class="form-actions">
@@ -1279,7 +1280,7 @@ async function showResidentDetail(id) {
   const residents = await api('/api/residents?patient_id=' + id);
   const resident = residents[0];
   if (!resident) {
-    toast('Bewohner/in nicht gefunden.');
+    toast('Patient/in nicht gefunden.');
     return;
   }
   const [vitals, entries, history, completeness, admission, customFields, discharge, stats] = await Promise.all([
@@ -1696,7 +1697,7 @@ async function renderVisitors() {
       return [
         {
           name: 'patient_id',
-          label: 'Bewohner/in',
+          label: 'Patient/in',
           type: 'select',
           required: true,
           options: residents.map((resident) => ({ value: resident.id, label: `${resident.last_name}, ${resident.first_name}` })),
@@ -1709,7 +1710,7 @@ async function renderVisitors() {
     },
     columns: [
       { label: 'Datum', render: (row) => formatDate(row.visit_date) },
-      { label: 'Bewohner/in', render: (row) => esc(`${row.resident_last_name}, ${row.resident_first_name}`) },
+      { label: 'Patient/in', render: (row) => esc(`${row.resident_last_name}, ${row.resident_first_name}`) },
       { label: 'Besucher/in', render: (row) => esc(row.visitor_name) },
       { label: 'Anlass', render: (row) => esc(row.purpose || '–') },
       { label: 'Notiz', render: (row) => esc(row.note || '–') },
@@ -2853,7 +2854,7 @@ async function renderReports() {
     ${tableHTML(
       [
         { label: 'Rechnung', render: (r) => esc(r.invoice_number) },
-        { label: 'Bewohner/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
+        { label: 'Patient/in', render: (r) => esc(r.resident_last_name ? `${r.resident_last_name}, ${r.resident_first_name}` : '–') },
         { label: 'Fällig', render: (r) => formatDate(r.due_date) },
         { label: 'Brutto', render: (r) => euro(r.amount_gross) },
       ],
@@ -3221,7 +3222,7 @@ async function renderAudit() {
 /* ---------- Einstellungen ---------- */
 
 const BACKUP_RESTORE_GROUPS = [
-  { key: 'residents', label: 'Patienten und zugehörige Daten', tables: ['residents', 'resident_history', 'admission_checklist', 'discharge_checklist', 'resident_custom_fields', 'visitors', 'attachments'] },
+  { key: 'patients', label: 'Patienten und zugehörige Daten', tables: ['patients', 'patient_history', 'admission_checklist', 'discharge_checklist', 'patient_custom_fields', 'visitors', 'attachments'] },
   { key: 'vital', label: 'Vitalwerte', tables: ['vital_signs'] },
   { key: 'documentation', label: 'Dokumentation', tables: ['documentation_entries', 'documentation_templates'] },
   { key: 'tasks', label: 'Aufgaben', tables: ['tasks'] },

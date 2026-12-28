@@ -79,7 +79,7 @@ async function completeInvoiceData(client: PoolClient, data: Record<string, unkn
   }
   if (data.patient_id) {
     const result = await client.query<{ first_name: string; last_name: string; address: string | null }>(
-      'SELECT first_name, last_name, address FROM residents WHERE id = $1',
+      'SELECT first_name, last_name, address FROM patients WHERE id = $1',
       [Number(data.patient_id)],
     );
     const resident = result.rows[0];
@@ -169,7 +169,7 @@ async function getInvoice(id: number): Promise<Row> {
   const invoice = await queryOne<Row>(
     `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
             ${AMOUNT_SQL}
-     FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
+     FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
      WHERE i.id = $1`,
     [id],
   );
@@ -282,7 +282,7 @@ invoicesRouter.get(
       await query(
         `SELECT i.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
                 ${AMOUNT_SQL}
-         FROM invoices i LEFT JOIN residents r ON r.id = i.patient_id
+         FROM invoices i LEFT JOIN patients r ON r.id = i.patient_id
          ORDER BY i.issue_date DESC, i.id DESC`,
       ),
     );

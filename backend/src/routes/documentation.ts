@@ -40,7 +40,7 @@ documentationRouter.get(
       `SELECT d.*, r.first_name AS resident_first_name, r.last_name AS resident_last_name,
               u.name AS author_name
        FROM documentation_entries d
-       JOIN residents r ON r.id = d.patient_id
+       JOIN patients r ON r.id = d.patient_id
        LEFT JOIN users u ON u.id = d.author_user_id
        ${where}
        ORDER BY d.entry_date DESC, d.id DESC`,
