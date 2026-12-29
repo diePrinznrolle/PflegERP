@@ -127,3 +127,4 @@ jobs:
         with:
           name: PflegERP-Linux-Installer-${{ env.V }}
           path: desktop/dist/*.AppImage
+# Build-Trigger 20261229105418
